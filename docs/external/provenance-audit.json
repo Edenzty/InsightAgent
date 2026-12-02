@@ -1,0 +1,17 @@
+{
+  "date": "2026-12-01",
+  "method": "Known-source scan only: exact identifiers/operators, string literals replaced; 60-token windows; not full internet detection",
+  "comparison": {
+    "application_files": 10,
+    "reference_files": 59,
+    "application_tokens": 13639,
+    "normalized_spans": [],
+    "token_window": 60,
+    "reference_root": "D:\\personal development\\insight-agent-lab\\.venv\\Lib\\site-packages\\deepagents"
+  },
+  "limits": [
+    "Does not prove global originality or human authorship",
+    "Common algorithms and SDK features remain upstream/prior art",
+    "AI-assisted application changes must not be represented as independent research novelty"
+  ]
+}

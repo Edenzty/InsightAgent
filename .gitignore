@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+.pytest_cache/
+*.egg-info/
+data/
+reports/
+*.sqlite3*
+.env*
+*.log
+.runtime/
+provenance/*.zip
+provenance/*.tar.gz

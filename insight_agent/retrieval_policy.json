@@ -1,0 +1,15 @@
+{
+  "bm25_min": 4.9,
+  "cosine_min": 0.43,
+  "rrf_constant": 60,
+  "sparse_fusion_min_score": 4,
+  "fit_split": "dev",
+  "fit_cases": 20,
+  "dataset_sha256": "f80d2fc087a1d191571db933ecc5132a8cb64c984deeef489e3a92345ad5cfb5",
+  "model_fingerprint": "0b243a58bcf56739aa462195b92c141b28dc92a6ce3a9846e4c93c0b357dbe28",
+  "balanced_accuracy_on_fit": {
+    "bm25": 0.96875,
+    "vector": 1.0
+  },
+  "note": "fit on authored development set only; not a probability; test split was not read for fitting"
+}

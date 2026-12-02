@@ -1,0 +1,88 @@
+{
+  "version": "0.3.0",
+  "date": "2026-12-01",
+  "automated_tests": {
+    "tests": 45,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "cli_acceptance_checks": 10,
+  "model": {
+    "model": "BAAI/bge-small-zh-v1.5",
+    "dimensions": 512,
+    "fingerprint": "0b243a58bcf56739aa462195b92c141b28dc92a6ce3a9846e4c93c0b357dbe28",
+    "runtime": "FastEmbed/ONNX CPU",
+    "source": "https://huggingface.co/BAAI/bge-small-zh-v1.5",
+    "model_subdirectory": "verified"
+  },
+  "retrieval_test": {
+    "cases": 40,
+    "positive_cases": 35,
+    "negative_cases": 5,
+    "dataset_sha256": "f80d2fc087a1d191571db933ecc5132a8cb64c984deeef489e3a92345ad5cfb5",
+    "corpus_sha256": "570e8ea84760e596f5cb359f60843b9f4d63b53f072c45acd540f35cbbe3b216",
+    "summary": {
+      "bm25": {
+        "section_recall_at_5": 0.9571428571428572,
+        "mrr": 0.9142857142857143,
+        "ndcg_at_5": 0.9181961773443226,
+        "all_evidence_hit_rate": 0.9428571428571428,
+        "negative_false_accepts": 0,
+        "positive_false_rejects": 0,
+        "mean_warm_search_ms": 1.1182051282051282
+      },
+      "vector": {
+        "section_recall_at_5": 0.9428571428571428,
+        "mrr": 0.85,
+        "ndcg_at_5": 0.8703583040362495,
+        "all_evidence_hit_rate": 0.9428571428571428,
+        "negative_false_accepts": 1,
+        "positive_false_rejects": 0,
+        "mean_warm_search_ms": 7.327692307692308
+      },
+      "hybrid": {
+        "section_recall_at_5": 0.9571428571428572,
+        "mrr": 0.888095238095238,
+        "ndcg_at_5": 0.898188943187235,
+        "all_evidence_hit_rate": 0.9428571428571428,
+        "negative_false_accepts": 1,
+        "positive_false_rejects": 0,
+        "mean_warm_search_ms": 6.93974358974359
+      }
+    }
+  },
+  "live_checks": {
+    "recovery_survived_process_restart": true,
+    "completed_tools_not_repeated": true,
+    "feedback_and_note_persisted": true,
+    "local_embedding_ready": true
+  },
+  "browser_checked": [
+    "checkpoint_resume",
+    "hybrid_scoped_agent",
+    "retrieval_comparison",
+    "feedback_and_note",
+    "revision_diff",
+    "frozen_report_and_errors"
+  ],
+  "browser_errors": 0,
+  "paid_model_requests": 35,
+  "real_answer_model_evaluation": true,
+  "github_upload": false,
+  "sdk_http_contract_tests": {
+    "cases": 5,
+    "transport": "httpx.MockTransport",
+    "external_requests": 0
+  },
+  "audit_restart_check": "project-audit/agent-restart-check.json",
+  "real_answer_model_evaluation_scope": "8 authored diagnostic cases; not blind; 22 quote presence checks; Codex-assisted support review, user review pending",
+  "default_demo_database_paid_requests": 0,
+  "live_acceptance_database": "data/live-acceptance/ACCEPT-20261201/live.sqlite3",
+  "external_acceptance": {
+    "report": "external/deepseek-report.json",
+    "schema_failed_attempts": 2,
+    "diagnostic_rechecks": 2,
+    "independent_accuracy_claim": false
+  }
+}

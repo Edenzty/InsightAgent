@@ -1,0 +1,48 @@
+{
+  "project": "InsightAgent",
+  "checks_passed": 10,
+  "checks": [
+    {
+      "check": "真实DeepAgents三类取证工具",
+      "passed": true
+    },
+    {
+      "check": "逐条引文核对",
+      "passed": true
+    },
+    {
+      "check": "未发布草稿不影响检索",
+      "passed": true
+    },
+    {
+      "check": "发布后新快照变化",
+      "passed": true
+    },
+    {
+      "check": "历史任务仍绑定旧资料",
+      "passed": true
+    },
+    {
+      "check": "回滚复现原快照",
+      "passed": true
+    },
+    {
+      "check": "复合问题双查询",
+      "passed": true
+    },
+    {
+      "check": "笔记保存幂等",
+      "passed": true
+    },
+    {
+      "check": "导出来源版本",
+      "passed": true
+    },
+    {
+      "check": "无资料不编造",
+      "passed": true
+    }
+  ],
+  "mode": "scripted_deepagents_engineering_only",
+  "paid_requests": 0
+}
