@@ -1,17 +1,16 @@
 {
   ".gitignore": "ea2ce303e8f1736c1f3044bdea946ffee9a55b8af35136490c26a6dbdd9dcb4e",
   "docs/ACCEPTANCE.md": "54c1a55e9a5f1e29098f4fef61747bc009aeb22cb1d560c91f15faff95e7ba9f",
-  "docs/AUDIT_20261201.md": "b92148a3a1febcdec1cf22d8f7d79e61025cb06e280296ad13202b693fcec4f4",
+  "docs/AUDIT_20261201.md": "7f7478cf34812f63e176ec9a7c7a07157103e22b4e1b5dcf4ab41520935497d9",
   "docs/external/deepseek-report.html": "86ca7ff062bf7422b48cd04a13ddacc9bfd9cfcb1911300fab792e07d81452dc",
   "docs/external/deepseek-report.json": "4e1439ad18ed32e88ed2a1ff5b3b29838ed9726538a6a57bf6b3ba7664442424",
   "docs/external/provenance-audit.json": "7930e6bceed075efe7307fdefffc957eca02aab486512fe83667951abdd0c01f",
   "docs/external/pytest.xml": "233818119eb4e7b5c78ba87b93c96bb2c6dcce8e60a3293ec33948de3d69fbba",
   "docs/external/tests.txt": "948c2c37bc14910f5fb8788b844217ca092300aa83894ba349588d6af1f3c372",
   "docs/LIVE_ACCEPTANCE.md": "6c5b0ff943264b4c43f9ecedd4481452fe4e3420b579b0935df6b0f9287d1713",
-  "docs/PROJECT_MAP.md": "dc91d572bcdad0a450b0777ae25d427179058ed3157b22ff1cf3acd02427f4a7",
+  "docs/PROJECT_MAP.md": "6a3acb1c1d60b2d60962f2dcfc94c56b51dc3340be39b16f797ec440d6f797ed",
   "docs/release/acceptance.json": "773959128de5f9c2eee5d4e1486c0a5424f25b6728ccc870c57844d392be534b",
   "docs/release/RELEASE_CHECK.md": "9e42dd88ae93245f2978af451043b2bd7f3cb71ce90a54e6622ba1ceb5fe9aa0",
-  "docs/RESUME.md": "f45de17d6aa45102dcdf65253f59c38227722b7334c610008eda11bdbb0de1e6",
   "docs/v3/acceptance.json": "773959128de5f9c2eee5d4e1486c0a5424f25b6728ccc870c57844d392be534b",
   "docs/v3/embedding-manifest.json": "522590394b0561fc5ac67045a7731be1675cce7627d8a915993649950cc3842a",
   "docs/v3/pre-audit-pytest.xml": "26f11f9db0b132bfbc4e94c34454cd1a17464861226134a29aa6dd07e40f910c",
@@ -55,7 +54,7 @@
   "insight_agent/web/style.css": "61a514c721073e51ebb071572b27bd655c8178ead82eff37ed844ed276cc07cf",
   "licenses/DEEPAGENTS-MIT.txt": "4ec67e4ca6e6721dba849b2ca82261597c86a61ee214bbf21416006b7b2d0478",
   "pyproject.toml": "0d1d0afb03af1f72d693fb24bfbaabea307103219c9f9fb266239a45f2b4cd39",
-  "README.md": "30b244777539fde29a3a5ebf4ab761692d2e74e953414343c0cceedcf834e30c",
+  "README.md": "8f107b3174f1a4751e9cc885810e9ab8cd60c2310e75ec1af32b17f80962bdcb",
   "requirements-lock.txt": "d0506dc8ecac15b44185ba8bdbbd36be16bcb49ebb9869c23188de01e8eaa8cf",
   "scripts/accept-live.py": "f985d1a6897713f7859aa3f8edee1552aea5a7df5a1a16ed611f8392ec7996c6",
   "scripts/export-live-review.py": "439f841a8a7d1dd8809e83de95c3646248d8ec8cc134e84dd665cc10284c7e72",
@@ -70,5 +69,5 @@
   "tests/test_recovery.py": "90693effd9fcd29b1bad0b18e9eeadaffd98e9b444a19984d79709f07abaf336",
   "tests/test_semantic.py": "7d5227b49701632042a29dab4640e7f8033b0f00c51681b4fb0d6c4ce288f434",
   "tests/test_v3_api.py": "b666183c0b8bc7cc3f1607797aed7bee506b2d27a421af984eb6c3dd836ae283",
-  "THIRD_PARTY.md": "49ba2a1ca62cf03e70aa82219e9c7771a9d83e86bbdd3c396c9180ccc0d88d95"
+  "THIRD_PARTY.md": "6e612b39cda3cdc15499ec9caae7c346d82184dd914837a610bfdcb01d6115a7"
 }

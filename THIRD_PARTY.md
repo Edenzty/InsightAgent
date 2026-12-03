@@ -8,4 +8,4 @@
 
 其他依赖遵守各自许可，版本见 requirements-lock.txt；DeepAgents 许可副本保留在 licenses/DEEPAGENTS-MIT.txt。默认 12 篇语料、60 条检索题和离线脚本模型为本项目自编的简化样例，不是公司数据或独立第三方测评。
 
-开发由 Codex 辅助，简历内容应与实际个人掌握对应。发布内容保留来源、许可副本和验证范围。
+项目由 Codex 辅助开发。
