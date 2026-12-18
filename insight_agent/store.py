@@ -125,7 +125,12 @@ class Store:
                 "document_id": did,
                 "revision": rev,
                 "unchanged": False,
-                "preview": split_document(did, rev, title, content),
+                "preview": [
+                    chunk | {"source": source}
+                    for chunk in split_document(
+                        did, rev, title, content, include_location=True
+                    )
+                ],
             }
 
     def publish(self, did, revision, expected_active):
@@ -183,7 +188,68 @@ class Store:
                 for r in db.execute("SELECT * FROM documents ORDER BY id").fetchall()
             ]
 
-    def snapshot(self):
+    @staticmethod
+    def _revision(db, did, revision):
+        return db.execute(
+            "SELECT * FROM revisions WHERE document_id=? AND revision=?",
+            (did, revision),
+        ).fetchone()
+
+    @staticmethod
+    def _revision_locations(revision):
+        if revision is None:
+            return {}
+        chunks = split_document(
+            revision["document_id"],
+            revision["revision"],
+            revision["title"],
+            revision["content"],
+            include_location=True,
+        )
+        locations = {}
+        for chunk in chunks:
+            locations.setdefault(chunk["chunk_id"], []).append(chunk["location"])
+        return locations
+
+    def source_excerpt(self, did, revision, chunk_id, start_line=None):
+        with self.connection() as db:
+            row = self._revision(db, did, revision)
+        matches = self._revision_locations(row).get(chunk_id, [])
+        if start_line is not None:
+            matches = [item for item in matches if item["start_line"] == start_line]
+        if not matches:
+            raise Problem("source_excerpt_not_found", 404)
+        if len(matches) > 1:
+            raise Problem("source_location_ambiguous", 409)
+        location = matches[0]
+        lines = row["content"].splitlines()
+        first_line = max(1, location["start_line"] - 2)
+        last_line = location["end_line"] + 2
+        return {
+            "location": location,
+            "first_line": first_line,
+            "lines": lines[first_line - 1 : last_line],
+        }
+
+    def evidence_locations(self, evidence):
+        """Resolve display locations without rewriting saved results or their review hashes."""
+        if not evidence:
+            return {}
+        by_revision, locations = {}, {}
+        with self.connection() as db:
+            for chunk in evidence:
+                key = chunk["document_id"], chunk["revision"]
+                if key not in by_revision:
+                    by_revision[key] = self._revision_locations(
+                        self._revision(db, *key)
+                    )
+                chunk_id = chunk["chunk_id"]
+                matches = by_revision[key].get(chunk_id, [])
+                if len(matches) == 1:
+                    locations[chunk_id] = matches[0]
+        return locations
+
+    def snapshot(self, *, include_location=False):
         with self.connection() as db:
             rows = db.execute(
                 "SELECT r.* FROM revisions r JOIN documents d ON d.id=r.document_id AND d.active_revision=r.revision WHERE d.retired=0 ORDER BY r.document_id"
@@ -193,7 +259,11 @@ class Store:
                 c | {"source": r["source"]}
                 for r in members
                 for c in split_document(
-                    r["document_id"], r["revision"], r["title"], r["content"]
+                    r["document_id"],
+                    r["revision"],
+                    r["title"],
+                    r["content"],
+                    include_location=include_location,
                 )
             ]
             if len(chunks) > 3000:

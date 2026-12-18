@@ -36,9 +36,77 @@ async function runs(){
  if(!list.length)$("runs").append(element("p","暂无任务。输入问题后开始。","muted"));
  for(const r of list){const card=element("div",undefined,"item");card.append(element("strong",r.question),element("small",(statusLabels[r.status]||r.status)+" · "+modes[r.retrieval_mode]+" · 尝试 "+r.attempt+" 次 · "+r.id,"status-"+r.status));card.append(button("查看记录",()=>openRun(r.id)));$("runs").append(card);}
 }
+function quoteLocation(chunk, quote, location = chunk.location) {
+ if (!location || !quote) return location;
+ const offset = chunk.text.indexOf(quote);
+ if (offset === -1) return location;
+ const lineAt = index => location.start_line + chunk.text.slice(0, index).split("\n").length - 1;
+ return {
+  ...location,
+  start_line: lineAt(offset),
+  end_line: lineAt(offset + quote.length - 1),
+ };
+}
+function sourcePosition(chunk, location) {
+ const path = location?.section_path ?? [chunk.section];
+ const section = path.filter((name, index) => name && (index || name !== chunk.title)).join(" › ");
+ const range = location ? (location.start_line === location.end_line
+  ? `第 ${location.start_line} 行`
+  : `第 ${location.start_line}–${location.end_line} 行`) : null;
+ return [section || "正文", range, `修订 r${chunk.revision}`].filter(Boolean).join(" · ");
+}
+function sourceReference(chunk, { quote, showRank = true } = {}) {
+ const reference = element("div", undefined, "source-reference");
+ let location = quoteLocation(chunk, quote);
+ const position = element("div", sourcePosition(chunk, location), "source-position");
+ const rank = showRank && chunk.rank ? `#${chunk.rank} ` : "";
+ reference.append(element("strong", rank + chunk.title), position);
+ if (chunk.source) {
+  const label = chunk.source.replace(/^(authored-demo:|local-file:)/, "");
+  if (label) reference.append(element("small", `来源 ${label}`, "source-filename"));
+ }
+ const preview = element("details", undefined, "source-preview");
+ const body = element("div", undefined, "source-lines");
+ preview.append(element("summary", "查看原文"), body);
+ let loading = false;
+ let loaded = false;
+ preview.addEventListener("toggle", async () => {
+  if (!preview.open || loading || loaded) return;
+  loading = true;
+  body.replaceChildren(element("p", "正在读取原文…", "muted"));
+  try {
+   const documentId = encodeURIComponent(chunk.document_id);
+   const chunkId = encodeURIComponent(chunk.chunk_id);
+   const start = chunk.location?.start_line;
+   const positionQuery = start ? `?start_line=${start}` : "";
+   const excerpt = await api(`/api/documents/${documentId}/revisions/${chunk.revision}/sources/${chunkId}${positionQuery}`);
+   location = quoteLocation(chunk, quote, excerpt.location);
+   position.textContent = sourcePosition(chunk, location);
+   const rows = excerpt.lines.map((text, index) => {
+    const line = excerpt.first_line + index;
+    const hit = line >= location.start_line && line <= location.end_line;
+    const row = element("div", undefined, hit ? "source-line source-hit" : "source-line");
+    row.append(element("span", String(line), "source-line-number"), element("span", text));
+    return row;
+   });
+   body.replaceChildren(...rows);
+   loaded = true;
+  } catch (error) {
+   const message = error.message === "source_location_ambiguous"
+    ? "原文有多处相同片段。请重新搜索查看各处位置。"
+    : "原文暂时无法打开，收起后重试。";
+   body.replaceChildren(element("p", message, "muted"));
+  } finally {
+   loading = false;
+  }
+ });
+ reference.append(preview);
+ return reference;
+}
 function evidence(rows,root){
  root.replaceChildren();
- for(const c of rows){const card=element("div",undefined,"item");card.append(element("strong",(c.rank?"#"+c.rank+" ":"")+c.title+" / "+c.section+" · r"+c.revision),element("p",c.text),element("small",c.chunk_id+" · "+(c.source||"未发布草稿")));
+ if(!rows.length){root.append(element("p","没有找到相关资料。","muted"));return;}
+ for(const c of rows){const card=element("div",undefined,"item");card.append(sourceReference(c),element("p",c.text,"source-extract"));
  if(c.bm25_rank!==undefined)card.append(element("div","关键词排名 "+(c.bm25_rank??"—")+" / 分数 "+(c.bm25_score?.toFixed(3)??"—")+" · 向量排名 "+(c.vector_rank??"—")+" / 余弦 "+(c.vector_score?.toFixed(3)??"—"),"score"));
  root.append(card);}
 }
@@ -47,7 +115,7 @@ function comparison(methods,root){
  for(const [mode,r]of Object.entries(methods)){
   const card=element("div",undefined,"comparison-card");card.append(element("h3",modes[mode]),element("p",r.results.length+" 条 · "+r.elapsed_ms+" ms · "+(r.evidence_gate?"资料可能相关":"相关性不足"),"muted"));
   if(r.effective_query!==r.query)card.append(element("p","术语补充："+r.effective_query,"score"));
-  r.results.forEach(c=>{const row=element("div",undefined,"item");row.append(element("strong","#"+c.rank+" "+c.title+" / "+c.section),element("small","r"+c.revision+" · "+c.chunk_id),element("p",c.text.slice(0,120)),element("div","BM25 "+(c.bm25_score?.toFixed(3)??"—")+" · 余弦 "+(c.vector_score?.toFixed(3)??"—"),"score"));card.append(row);});grid.append(card);
+  r.results.forEach(c=>{const row=element("div",undefined,"item");row.append(sourceReference(c),element("p",c.text.slice(0,120),"source-extract"),element("div","BM25 "+(c.bm25_score?.toFixed(3)??"—")+" · 余弦 "+(c.vector_score?.toFixed(3)??"—"),"score"));card.append(row);});grid.append(card);
  }
  root.replaceChildren(grid);
 }
@@ -61,9 +129,23 @@ async function openRun(id){
  if(r.result){
   const x=r.result;
   $("answer").append(element("p",({answer:"找到资料",needs_info:"需要补充信息",out_of_scope:"知识库未覆盖"}[x.decision]||x.decision)+" · "+x.summary),element("p",r.snapshot.id+" · "+modes[x.retrieval_mode]+" · "+x.elapsed_ms+" ms"+(x.resumed?" · 从检查点恢复":""),"source"));
-  x.claims.forEach(c=>{const card=element("div",undefined,"claim");card.append(element("p",c.text),element("div",c.quote,"quote"),element("small",c.chunk_id,"source"));$("answer").append(card);});
+  const readEvidence = (x.evidence || []).map(chunk => ({
+   ...chunk,
+   location: r.source_locations?.[chunk.chunk_id] ?? chunk.location,
+  }));
+  const byId = new Map(readEvidence.map(chunk => [chunk.chunk_id, chunk]));
+  for (const claim of x.claims) {
+   const card = element("div", undefined, "claim");
+   card.append(element("p", claim.text), element("div", claim.quote, "quote"));
+   const source = byId.get(claim.chunk_id);
+   card.append(source ? sourceReference(source, { quote: claim.quote, showRank: false })
+    : element("small", "没有找到该引文的来源记录。", "source"));
+   $("answer").append(card);
+  }
   x.questions.forEach(q=>$("answer").append(element("p",q)));
-  const detail=element("details"),body=element("div");detail.append(element("summary","展开原文、来源与修订"),body);evidence(x.evidence,body);$("answer").append(detail);
+  if (readEvidence.length) {
+   const detail=element("details"),body=element("div");detail.append(element("summary","本次读取的全部资料"),body);evidence(readEvidence,body);$("answer").append(detail);
+  }
   $("review-state").textContent=r.feedback?"已复核："+({supported:"证据支持",partially_supported:"部分支持",unsupported:"证据不支持"}[r.feedback.verdict])+" · 绑定结果摘要 "+r.feedback.result_hash.slice(0,12):"尚未人工复核。";
   if(r.feedback){$("verdict").value=r.feedback.verdict;$("review-comment").value=r.feedback.comment;}
   else $("review-comment").value="";

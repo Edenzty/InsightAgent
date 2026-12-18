@@ -1,0 +1,77 @@
+{
+  "dataset": "CMRC 2018 validation",
+  "source": "https://huggingface.co/datasets/hfl/cmrc2018/blob/137f2c45a24275fb68f6961c4d357f46288886aa/data/validation-00000-of-00001.parquet",
+  "license": "CC-BY-SA-4.0",
+  "dataset_sha256": "c3d3116e5845b8d3c44a863c1e2f973817c9f10a52e503b079ac49d4366f78b2",
+  "corpus_sha256": "ecda289377d7dadb9a8dc2e0786be358ae04b562a015dca8f22d144c0613244b",
+  "selection": "One validated question per passage, ordered by SHA-256 of question ID",
+  "candidate_passages": 848,
+  "paired_questions": 200,
+  "embedding_fingerprint": "0b243a58bcf56739aa462195b92c141b28dc92a6ce3a9846e4c93c0b357dbe28",
+  "generation_model": "qwen3.5:4b",
+  "generation_weights_sha256": "d8b0f5e9760cd1682034f292d7ef72ec46f432149be0df7574bf2d6e92e38c04",
+  "raw_report_sha256": {
+    "report.json": "b70f04e69d0015fe8fb317fcb38a4ed2f99ac4c6f939f21e06b94d5154a937a9",
+    "answer-report-200.json": "2cfdf182f64ef1eb05e94bae51155af76bcb26de6a640a6db267a5dae206ba4d",
+    "answer-report-200-anchored.json": "ba5d5e4428fc18b56569a99d4a98a06407c2dcd91cda4d561d19c0a8ca797203"
+  },
+  "published_cases_sha256": "624a7a67962815a782b611e632fc49f2babfcd5e227d3a7c7ba5e98670b98638",
+  "retrieval": {
+    "bm25": {
+      "hits_at_5": 200,
+      "recall_at_5": 1,
+      "mrr_at_5": 0.9758333333333333
+    },
+    "vector": {
+      "hits_at_5": 193,
+      "recall_at_5": 0.965,
+      "mrr_at_5": 0.9299166666666666
+    },
+    "hybrid": {
+      "hits_at_5": 198,
+      "recall_at_5": 0.99,
+      "mrr_at_5": 0.9676666666666667
+    }
+  },
+  "answers": {
+    "direct": {
+      "completed": 200,
+      "exact_matches": 7,
+      "mean_char_f1": 0.1308707942384413,
+      "verifiable_quotes": 0,
+      "grounded_exact_answers": 0,
+      "request_or_parse_errors": 0,
+      "citation_statuses": {
+        "no_evidence": 200
+      }
+    },
+    "retrieved": {
+      "completed": 200,
+      "exact_matches": 101,
+      "mean_char_f1": 0.6353465185678147,
+      "verifiable_quotes": 106,
+      "grounded_exact_answers": 67,
+      "request_or_parse_errors": 0,
+      "citation_statuses": {
+        "verified": 106,
+        "quote_not_in_selected_passage": 40,
+        "empty_answer": 50,
+        "invalid_quote_length": 3,
+        "production_validation_failed": 1
+      }
+    },
+    "anchored": {
+      "completed": 200,
+      "exact_matches": 135,
+      "mean_char_f1": 0.8653625725823461,
+      "verifiable_quotes": 143,
+      "grounded_exact_answers": 92,
+      "request_or_parse_errors": 0,
+      "citation_statuses": {
+        "anchor_rejected": 54,
+        "verified": 143,
+        "empty_answer": 3
+      }
+    }
+  }
+}

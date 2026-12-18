@@ -110,6 +110,17 @@ def test_fabricated_quotes_and_unknown_ids_rejected():
     )
 
 
+def test_extractive_quote_requires_a_unique_verbatim_answer():
+    source = "提交前先校验账户状态，再保存记录。"
+    claim = {"text": "校验账户状态", "chunk_id": "C-known", "quote": ""}
+    answer = {"decision": "answer", "summary": "手册已覆盖", "claims": [claim], "questions": []}
+    result = check_answer(answer, {"C-known": {"text": source}})
+    assert result["claims"][0]["quote"] == source
+    for different_source in ("只有其他内容。", source + source):
+        with pytest.raises(ValueError, match="extractive_answer_not_unique"):
+            check_answer(answer, {"C-known": {"text": different_source}})
+
+
 class Broken(BaseChatModel):
     behavior: str = "timeout"
 

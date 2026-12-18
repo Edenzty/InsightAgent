@@ -7,7 +7,7 @@ import os
 import re
 from threading import Lock
 from time import perf_counter
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 from .retrieval import search
@@ -18,7 +18,7 @@ class Claim(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     text: str = Field(min_length=2, max_length=1000)
     chunk_id: str = Field(min_length=5, max_length=100)
-    quote: str = Field(min_length=5, max_length=600)
+    quote: Annotated[str, Field(min_length=5, max_length=600)] | Literal[""]
 
 
 class Answer(BaseModel):
@@ -40,6 +40,18 @@ def queries(question, context):
     return [p[:500] for p in parts]
 
 
+def quote_exact_answer(source: str, answer: str) -> str:
+    """Take a contiguous excerpt around a unique, verbatim answer."""
+    start = source.find(answer)
+    if not answer.strip() or start < 0 or source.find(answer, start + 1) >= 0:
+        raise ValueError("extractive_answer_not_unique")
+    end = start + len(answer)
+    quote = source[max(0, start - 24) : end + 24]
+    if not 5 <= len(quote) <= 600:
+        raise ValueError("extractive_quote_length")
+    return quote
+
+
 def check_answer(value, pool):
     result = Answer.model_validate(value).model_dump()
     if result["decision"] == "answer":
@@ -48,7 +60,10 @@ def check_answer(value, pool):
         for claim in result["claims"]:
             if claim["chunk_id"] not in pool:
                 raise ValueError("citation_not_read")
-            if claim["quote"] not in pool[claim["chunk_id"]]["text"]:
+            source = pool[claim["chunk_id"]]["text"]
+            if not claim["quote"]:
+                claim["quote"] = quote_exact_answer(source, claim["text"])
+            elif claim["quote"] not in source:
                 raise ValueError("quote_not_present")
     elif result["claims"] or (
         result["decision"] == "needs_info" and not result["questions"]
@@ -431,6 +446,7 @@ class Investigator:
                     "只能调用三个只读业务工具，不写文件、不执行命令、不修改知识库。复合问题可拆成两次检索，历史引用必须重新检索读取。"
                     "最终只输出JSON：decision(answer/needs_info/out_of_scope),summary,claims:[{text,chunk_id,quote}],questions。"
                     "每条主张有当前已读片段的逐字引文；answer必须有claims且questions为空，其他decision的claims为空。"
+                    "如果text本身是当前片段中的唯一连续原文，可以把quote设为空字符串，由程序截取上下文。转述或归纳仍须提供逐字引文。"
                     "硬性结构约束：claims最多5条，请合并相关要点；questions最多3条；每条quote不超过600字，必须是同一片段中的连续原文。"
                     "每条claim的全部事实必须由该条引用的同一个片段支持；跨片段比较请分别陈述，不让一条引用替另一个来源背书。"
                     "只回答用户当前业务场景：不要把模型API的计费规则套用于普通HTTP下单接口。summary只说明资料充分程度，不放实质技术结论。"

@@ -1,5 +1,6 @@
 from concurrent.futures import ThreadPoolExecutor
 import pytest
+from insight_agent.retrieval import split_document
 from insight_agent.store import Store, Problem
 
 
@@ -85,3 +86,31 @@ def test_snapshot_identity_ignores_import_wall_clock(store):
     with store.connection(True) as db:
         db.execute("UPDATE revisions SET created_at='different-import-time'")
     assert store.snapshot()["id"] == before
+
+
+def test_source_lines_follow_original_crlf_and_chunk_offsets():
+    content = "\r\n".join(
+        [
+            "# 手册",
+            "",
+            "## 配置",
+            "",
+            "### 写入",
+            "",
+            "   " + "甲" * 339,
+            "乙" * 370,
+            "",
+            "## 其他",
+            "其他正文",
+        ]
+    )
+    old_shape = split_document("sample", 1, "手册", content)
+    chunks = split_document("sample", 1, "手册", content, include_location=True)
+    assert [
+        {k: v for k, v in c.items() if k != "location"} for c in chunks
+    ] == old_shape
+    assert [
+        (c["location"]["start_line"], c["location"]["end_line"]) for c in chunks
+    ] == [(7, 8), (8, 8), (8, 8), (11, 11)]
+    assert chunks[0]["location"]["section_path"] == ["手册", "配置", "写入"]
+    assert chunks[-1]["location"]["section_path"] == ["手册", "其他"]

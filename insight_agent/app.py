@@ -7,7 +7,7 @@ import json
 import re
 import difflib
 from uuid import uuid4
-from fastapi import FastAPI, Request, Response
+from fastapi import FastAPI, Query, Request, Response
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
@@ -160,6 +160,15 @@ def create_app(
     def document(did: str):
         return store.document(did)
 
+    @app.get("/api/documents/{did}/revisions/{revision}/sources/{chunk_id}")
+    def document_source(
+        did: str,
+        revision: int,
+        chunk_id: str,
+        start_line: int | None = Query(None, ge=1),
+    ):
+        return store.source_excerpt(did, revision, chunk_id, start_line)
+
     @app.get("/api/documents/{did}/diff")
     def diff(did: str, from_revision: int, to_revision: int):
         doc = store.document(did)
@@ -202,14 +211,14 @@ def create_app(
 
     @app.post("/api/search")
     def retrieve(data: Search):
-        snapshot = store.snapshot()
+        snapshot = store.snapshot(include_location=True)
         return retriever.retrieve(
             snapshot, data.query, data.mode, document_ids=data.document_ids
         )
 
     @app.post("/api/search/compare")
     def compare(data: Search):
-        snapshot = store.snapshot()
+        snapshot = store.snapshot(include_location=True)
         return {
             "snapshot_id": snapshot["id"],
             "methods": {
@@ -307,7 +316,13 @@ def create_app(
     def run(rid: str):
         r = store.run(rid)
         r["snapshot"] = {k: v for k, v in r["snapshot"].items() if k != "chunks"}
-        return r | {"attempts": store.attempts(rid), "feedback": store.feedback(rid)}
+        return r | {
+            "attempts": store.attempts(rid),
+            "feedback": store.feedback(rid),
+            "source_locations": store.evidence_locations(
+                (r["result"] or {}).get("evidence", [])
+            ),
+        }
 
     @app.get("/api/runs/{rid}/events")
     def events(rid: str, after: int = 0):

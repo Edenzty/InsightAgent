@@ -1,5 +1,6 @@
 """Transparent BM25 over heading-aware, versioned chunks. No network or vectors."""
 
+from bisect import bisect_left
 from collections import Counter
 import hashlib
 import math
@@ -15,35 +16,56 @@ def tokens(text):
     ]
 
 
-def split_document(document_id, revision, title, text):
+def split_document(document_id, revision, title, text, *, include_location=False):
     section, lines, chunks = title, [], []
+    headings = []
+    first_line = 1
     fenced = False
 
     def flush():
-        content = "\n".join(lines).strip()
+        raw = "\n".join(lines)
+        content = raw.strip()
+        if not content:
+            return
+        if include_location:
+            offset = len(raw) - len(raw.lstrip())
+            breaks = [i for i, char in enumerate(raw) if char == "\n"]
+            section_path = [name for _, name in headings]
         for start in range(0, len(content), 340):
             piece = content[start : start + 400]
             identity = f"{document_id}:{revision}:{section}:{start}:{piece}"
             cid = "C-" + hashlib.sha256(identity.encode()).hexdigest()[:20]
-            chunks.append(
-                {
-                    "chunk_id": cid,
-                    "document_id": document_id,
-                    "revision": revision,
-                    "title": title,
-                    "section": section,
-                    "text": piece,
+            chunk = {
+                "chunk_id": cid,
+                "document_id": document_id,
+                "revision": revision,
+                "title": title,
+                "section": section,
+                "text": piece,
+            }
+            if include_location:
+                chunk["location"] = {
+                    "section_path": section_path,
+                    "start_line": first_line + bisect_left(breaks, offset + start),
+                    "end_line": first_line
+                    + bisect_left(breaks, offset + start + len(piece) - 1),
                 }
-            )
+            chunks.append(chunk)
 
-    for line in text.splitlines():
+    for line_number, line in enumerate(text.splitlines(), start=1):
         if line.lstrip().startswith(("```", "~~~")):
             fenced = not fenced
-        match = re.match(r"^#{1,6}\s+(.+)$", line) if not fenced else None
+        match = re.match(r"^(#{1,6})\s+(.+)$", line) if not fenced else None
         if match:
             flush()
             lines.clear()
-            section = match.group(1).strip()
+            first_line = line_number + 1
+            section = match.group(2).strip()
+            if include_location:
+                level = len(match.group(1))
+                while headings and headings[-1][0] >= level:
+                    headings.pop()
+                headings.append((level, section))
         else:
             lines.append(line)
     flush()
