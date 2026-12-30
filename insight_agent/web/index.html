@@ -1,17 +1,85 @@
 <!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>InsightAgent · 技术知识工作台</title><link rel="stylesheet" href="/static/style.css"></head><body>
-<aside><div class="brand">Insight<span>AGENT WORKSPACE</span></div><button data-view="ask" class="nav selected">知识问答</button><button data-view="library" class="nav">文档与修订</button><button data-view="evaluation" class="nav">检索评测</button><button data-view="notes" class="nav">我的笔记</button><div class="sidefoot">每个回答，都能回到原文<br>每次中断，都有执行记录</div></aside>
-<main><header><div><small>YOUR KNOWLEDGE, WITH EVIDENCE</small><h1 id="heading">知识问答</h1></div><span id="mode" class="pill">正在连接</span></header><p id="notice" hidden role="status"></p>
+<div id="entry" class="entry">
+ <article class="login-card">
+  <div class="login-brand"><span class="login-logo" aria-hidden="true">i</span> InsightAgent</div>
+  <h1 id="access-title">正在连接工作台</h1>
+  <p id="access-message" role="status">正在确认工作区。</p>
+  <form id="signin" autocomplete="off" hidden>
+   <label>个人登录密钥<input id="access-key" type="password" autocomplete="off" spellcheck="false" required maxlength="128" placeholder="粘贴管理员或临时窗口给出的密钥"></label>
+   <button id="enter" type="submit" class="primary">进入工作台</button>
+   <small>密钥决定账号和部门。登录仅在当前页面生效，一小时后过期，刷新需重新登录。</small>
+  </form>
+ </article>
+</div>
+<aside id="workspace-nav" hidden><div class="brand">Insight<span>AGENT WORKSPACE</span></div><button data-view="ask" class="nav selected">知识问答</button><button data-view="library" class="nav">文档与修订</button><button data-view="evaluation" class="nav">评测与复盘</button><button data-view="analytics" class="nav">产品看板</button><button data-view="notes" class="nav">我的笔记</button><div class="sidefoot">每个回答，都能回到原文<br>每次中断，都有执行记录</div></aside>
+<main id="workspace" hidden><div class="identity" id="identity" hidden><span id="account-label"></span><button id="logout" class="secondary">退出登录</button></div><header><div><small>YOUR KNOWLEDGE, WITH EVIDENCE</small><h1 id="heading">知识问答</h1></div><span id="mode" class="pill">正在连接</span></header><p id="notice" hidden role="status"></p>
+<p class="team-info" id="team-info" hidden></p>
 <section id="ask-view"><div class="grid"><article class="panel"><div class="sectionhead"><h2>开始一次调查</h2><button id="new-session" class="secondary">新建会话</button></div><label>当前会话<select id="sessions"></select></label><label>你想了解什么？<textarea id="question" rows="4">HTTP 401和403有什么区别？分别应该怎么排查？</textarea></label>
 <div class="field-grid"><label>检索方式<select id="retrieval-mode"><option value="bm25">关键词 BM25</option><option value="vector">本地 BGE 向量</option><option value="hybrid">BM25＋向量 / RRF</option></select></label><label>资料范围<select id="document-scope"><option value="">全部已发布资料</option></select></label></div>
 <div class="row"><select id="provider" aria-label="回答生成方式"><option value="offline">离线脚本摘录 · 不调用付费模型</option></select><button id="new-task" class="secondary">新任务</button></div>
-<div class="row spaced"><button id="search" class="secondary">仅检索</button><button id="compare" class="secondary">比较三种检索</button><button id="ask" class="primary">检索并生成</button></div><p class="muted">任务固定资料版本。离线摘录用于验证流程；模型回答仍需检查引文是否支持主张。</p><div id="search-results"></div></article>
+<div class="row spaced"><button id="search" class="secondary">仅检索</button><button id="compare" class="secondary">比较三种检索</button><button id="ask" class="primary">检索并生成</button></div><p class="muted">任务固定资料版本。更换资料、发布新版或切换回答模式后，追问请写全问题。离线摘录一次最多处理两段问题，长日志可先贴关键报错。查到的原文还需核对是否能回答当前问题。</p><div id="search-results"></div></article>
 <article class="panel result"><div class="sectionhead"><h2>回答与证据</h2><span id="run-state" class="pill">等待提问</span></div><div id="answer"><div class="empty">提出一个问题，查看证据、检索排名和执行轨迹。</div></div>
 <div id="result-actions" hidden class="row"><button id="save-note" class="primary">保存为笔记</button><a id="export" class="linkbutton">导出 Markdown</a><button id="retry" class="secondary">从检查点继续</button><button id="restart" class="secondary">从头重新运行</button><button id="cancel" class="secondary">停止任务</button></div>
-<div id="review-panel" hidden><h3>人工复核</h3><p class="muted">原文里有这段引文，是否足以支持回答？</p><label>复核结论<select id="verdict"><option value="supported">证据支持</option><option value="partially_supported">部分支持</option><option value="unsupported">证据不支持</option></select></label><label>复核备注<textarea id="review-comment" rows="2" maxlength="1500"></textarea></label><button id="review" class="secondary">保存复核结论</button><p id="review-state" class="muted"></p></div>
+<div id="adoption-panel" hidden>
+ <h3>这份回答最后用上了吗？</h3>
+ <div class="row">
+  <select id="adoption" aria-label="回答用途"><option value="clear">暂未填写</option><option value="used">直接采用</option><option value="edited">修改后采用</option><option value="unused">未采用</option></select>
+  <button id="record-adoption" class="secondary">保存用途</button>
+ </div>
+ <p class="muted" id="adoption-state" role="status"></p>
+</div>
+<div id="review-panel" hidden><h3>人工复核</h3><p class="muted" id="review-question"></p><label>复核结论<select id="verdict" aria-describedby="review-question"><option value="" disabled selected>请选择复核结论</option><option value="supported">证据支持</option><option value="partially_supported">部分支持</option><option value="unsupported">证据不支持</option></select></label><label>复核备注<textarea id="review-comment" rows="2" maxlength="1500"></textarea></label><button id="review" class="secondary">保存复核结论</button><p id="review-state" class="muted"></p></div>
 </article></div><article class="panel"><div class="sectionhead"><h2>本会话任务</h2><button id="refresh-runs" class="secondary">刷新</button></div><div id="runs"></div></article></section>
-<section id="library-view" hidden><div class="grid"><article class="panel"><h2>导入与切分预览</h2><p class="muted">Markdown / TXT 先进入草稿，发布后参与新任务。</p><label>从本机文件读取<input id="file" type="file" accept=".md,.txt"></label><label>文档编号<input id="doc-id" value="my-note"></label><label>标题<input id="doc-title" value="我的技术笔记"></label><label>来源<input id="doc-source" value="personal-note"></label><label>正文<textarea id="doc-content" rows="10"># 我的技术笔记
+<section id="library-view" hidden><div class="grid" id="library-grid"><article class="panel" id="doc-editor"><h2>导入与切分预览</h2><p class="muted">文件先在浏览器读取。确认草稿并发布后，才用于新问答。</p>
+<label class="manual-file"><span>选择本机文件</span><small>PDF、Markdown 或 TXT</small><input id="file" type="file" accept=".md,.txt,.pdf" aria-label="选择本机文件" aria-describedby="file-hint"></label>
+<p class="muted" id="file-hint">文字版 PDF 最多 12 MiB、80 页。Markdown 或 TXT 请用 UTF-8，最多 300 KB。正文限 10 万字。</p>
+<section id="pdf-review" hidden aria-label="核对 PDF 文字">
+<strong id="pdf-status" role="status"></strong><p id="pdf-warning"></p>
+<pre tabindex="0" id="pdf-preview" aria-label="提取的文字"></pre>
+<div class="row"><button id="accept-pdf" class="primary" hidden>填入编辑区</button><button id="cancel-pdf" class="secondary">取消读取</button></div>
+</section><label>保存到<select id="doc-target" aria-describedby="target-hint"></select></label>
+<p id="target-hint" class="muted" role="status"></p>
+<label>文档编号<input id="doc-id" maxlength="64"></label><label>标题<input id="doc-title" value="我的技术笔记"></label><label>来源<input id="doc-source" value="personal-note"></label><label>正文<textarea id="doc-content" rows="10"># 我的技术笔记
 ## 连接问题
-请在这里填写自己的技术资料。</textarea></label><button id="stage" class="primary">生成修订草稿与预览</button><div id="preview"></div></article><article class="panel"><div class="sectionhead"><h2>知识库版本</h2><button id="refresh-docs" class="secondary">刷新</button></div><div id="documents"></div><p class="muted">历史任务固定原资料，发布、回滚和退役只影响新任务。</p></article></div></section>
-<section id="evaluation-view" hidden><article class="panel"><div class="sectionhead"><h2>检索对比与错误分析</h2><button id="refresh-evaluations" class="secondary">刷新报告</button></div><p class="muted">12 篇自编手册，20 条开发题＋40 条冻结测试题；按章节评测 BM25、向量与 RRF。只运行本地向量推理，不调用大模型。</p><div class="row"><select id="eval-split" aria-label="评测数据划分"><option value="test">冻结测试集（40题）</option><option value="dev">开发集（20题）</option></select><button id="run-evaluation" class="primary">运行检索评测</button></div><div id="evaluation-list"></div></article><article class="panel"><div id="evaluation-report"><div class="empty">选择一份报告，查看指标与逐题证据。</div></div></article></section>
+请在这里填写自己的技术资料。</textarea></label><div class="row">
+<button id="stage" class="primary">生成修订草稿与预览</button>
+<button id="review-draft" class="secondary" hidden>与最新版对照</button>
+</div>
+<section id="doc-compare" class="doc-compare" aria-label="核对修订差异" tabindex="-1" hidden></section>
+<div id="preview"></div></article><article class="panel"><div class="sectionhead"><h2>知识库版本</h2><button id="refresh-docs" class="secondary">刷新</button></div><div class="manual-filters">
+<input id="manual-search" type="search" autocomplete="off" placeholder="按标题或编号查找" aria-label="查找手册标题或编号" aria-controls="documents">
+<select id="manual-status" aria-label="按发布状态筛选" aria-controls="documents" hidden>
+<option value="all">全部状态</option>
+<option value="draft">尚未发布</option>
+<option value="pending">最新修订未生效</option>
+<option value="current">最新版生效</option>
+<option value="retired">已退役</option>
+</select>
+</div>
+<div class="manual-hint"><span id="manual-count" role="status"></span><button class="secondary" id="manual-clear" hidden>清除筛选</button></div>
+<div id="documents"></div><p class="muted" id="history-note">历史任务固定原资料，发布、回滚和退役只影响新任务。</p></article></div></section>
+<section id="evaluation-view" hidden>
+<article class="panel">
+ <div class="sectionhead"><h2>待复盘的回答</h2><button id="refresh-issues" class="secondary">刷新记录</button></div>
+ <p class="muted">跨会话显示最近 100 条执行失败、部分支持或证据不支持的记录。打开原任务不会重新调用模型。</p>
+ <div id="issues"></div>
+</article>
+<article class="panel"><div class="sectionhead"><h2>检索对比与错误分析</h2><button id="refresh-evaluations" class="secondary">刷新报告</button></div><p class="muted">12 篇自编手册，20 条开发题＋40 条冻结测试题；按章节评测 BM25、向量与 RRF。只运行本地向量推理，不调用大模型。</p><div class="row"><select id="eval-split" aria-label="评测数据划分"><option value="test">冻结测试集（40题）</option><option value="dev">开发集（20题）</option></select><button id="run-evaluation" class="primary">运行检索评测</button></div><div id="evaluation-list"></div></article><article class="panel"><div id="evaluation-report"><div class="empty">选择一份报告，查看指标与逐题证据。</div></div></article></section>
+<section id="analytics-view" hidden>
+ <article class="panel analytics-head">
+  <div><h2>我的问答记录</h2><p id="metric-scope">统计当前工作区可查看的生成任务。仅检索不计入。</p></div>
+  <div class="row">
+   <select aria-label="统计时间" id="metric-days"><option value="7">近 7 天</option><option value="30">近 30 天</option></select>
+   <select aria-label="统计回答来源" id="metric-provider"><option value="all">全部回答来源</option><option value="offline">离线摘录</option><option value="deepseek">在线模型</option></select>
+   <button class="secondary" id="metric-refresh">刷新数据</button>
+  </div>
+ </article>
+ <div id="metrics" aria-live="polite"></div>
+ <details class="panel metric-help"><summary>这些数字怎么计算？</summary>
+  <p>以北京时间的任务创建日为准，包含今天。相同请求、重试、修改反馈都只按同一任务的最新状态统计一次。切换账号或手册改版可能改变可见历史。</p>
+  <p>问题类型按关键词从上到下匹配第一项。未直接作答的原因只识别离线脚本的固定提示，其余归为未标注。执行失败和停止单独计数。</p>
+  <p>采纳率只看填写过用途的直接回答。直接采用与修改后采用都计入分子。样本少或填写率低时要谨慎解读。存笔记、引文匹配、人工复核各自独立，均不能证明实际解决了问题。</p>
+ </details>
+</section>
 <section id="notes-view" hidden><article class="panel"><h2>已保存笔记</h2><p class="muted">笔记保留任务快照、来源和修订；重复保存复用同一份笔记。</p><div id="notes"></div></article></section>
-<footer>InsightAgent v0.3 · DeepAgents / LangGraph · FastAPI · SQLite · BGE CPU<br>本地单用户演示 · 真实模型需显式开启 · 脚本摘录不代表模型回答准确率</footer></main><script src="/static/app.js" defer></script></body></html>
+<footer>InsightAgent v0.3 · DeepAgents / LangGraph · FastAPI · SQLite · BGE CPU<br><span id="scope-footer">本地单用户演示 · 真实模型需显式开启 · 脚本摘录不代表模型回答准确率</span></footer></main><script src="/static/vendor/chart.umd.min.js" defer></script><script src="/static/vendor/diff.min.js" defer></script><script src="/static/editor.js" defer></script><script src="/static/publications.js" defer></script><script src="/static/app.js" defer></script></body></html>

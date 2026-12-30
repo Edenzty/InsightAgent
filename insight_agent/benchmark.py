@@ -7,11 +7,36 @@ import math
 from pathlib import Path
 from statistics import mean
 from time import perf_counter
+from . import __version__
 from .semantic import Retriever
 from .store import Store
 
 
-def benchmark(output, encoder, split="test"):
+def rerank(retriever, snapshot, question):
+    """Rerank only BM25's ten candidates. Retain the first-stage evidence gate."""
+    started = perf_counter()
+    first = retriever.retrieve(snapshot, question, "bm25", limit=10)
+    candidates = first["results"]
+    ranked, new = (
+        retriever.dense(candidates, first["effective_query"]) if candidates else ([], 0)
+    )
+    return first | {
+        "mode": "rerank",
+        "embedding_model": retriever.encoder.manifest["model"],
+        "new_vectors": new,
+        "candidate_ids": [c["chunk_id"] for c in candidates],
+        "results": [
+            c | {"rank": i, "vector_score": c["score"], "candidate_vector_rank": i}
+            for i, c in enumerate(ranked[:5], 1)
+        ],
+        "elapsed_ms": round((perf_counter() - started) * 1000, 2),
+    }
+
+
+def benchmark(output, encoder, split="test", *, compare_rerank=False):
+    modes = ["bm25", "vector", "hybrid"]
+    if compare_rerank:
+        modes.append("rerank")
     output = Path(output)
     output.mkdir(parents=True, exist_ok=True)
     dataset_file = Path(__file__).with_name("benchmark_cases.json")
@@ -35,8 +60,12 @@ def benchmark(output, encoder, split="test"):
     for row in rows:
         methods = {}
         gold = {(g["document_id"], g["section"]) for g in row["gold"]}
-        for mode in ["bm25", "vector", "hybrid"]:
-            result = retriever.retrieve(snapshot, row["question"], mode)
+        for mode in modes:
+            result = (
+                rerank(retriever, snapshot, row["question"])
+                if mode == "rerank"
+                else retriever.retrieve(snapshot, row["question"], mode)
+            )
             # Collapse multiple overlapping chunks from the same gold section for recall/DCG.
             found, relevance, seen = set(), [], set()
             first = None
@@ -62,7 +91,7 @@ def benchmark(output, encoder, split="test"):
     positives = [r for r in evaluated if r["relevant"]]
     negatives = [r for r in evaluated if not r["relevant"]]
     summary = {}
-    for mode in ["bm25", "vector", "hybrid"]:
+    for mode in modes:
         summary[mode] = {
             "section_recall_at_5": mean(
                 r["methods"][mode]["recall_at_5"] for r in positives
@@ -83,7 +112,7 @@ def benchmark(output, encoder, split="test"):
             ),
         }
     report = {
-        "version": "0.3.0",
+        "version": __version__,
         "dataset": dataset["name"],
         "split": split,
         "cases": len(rows),
@@ -113,6 +142,29 @@ def benchmark(output, encoder, split="test"):
         "elapsed_ms": round((perf_counter() - started) * 1000, 2),
         "rows": evaluated,
     }
+    if compare_rerank:
+        report["configuration"]["rerank"] = {
+            "candidate_limit": 10,
+            "ranker": "BGE cosine",
+            "gate": "bm25",
+        }
+        report["limitations"].append(
+            "重排只看 BM25 前十候选，不能找回候选外的章节。与向量方法共享缓存，耗时不作加速结论。"
+        )
+        comparison = {}
+        for key in ("recall_at_5", "reciprocal_rank", "ndcg_at_5"):
+            changes = {"improved": [], "regressed": [], "unchanged": 0}
+            for row in positives:
+                before = row["methods"]["bm25"][key]
+                after = row["methods"]["rerank"][key]
+                if before == after:
+                    changes["unchanged"] += 1
+                else:
+                    changes["improved" if after > before else "regressed"].append(
+                        row["id"]
+                    )
+            comparison[key] = changes
+        report["rerank_vs_bm25"] = comparison
     # Write once to an atomic destination so the UI never reads a partially written report.
     temp = output / "report.tmp"
     temp.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")

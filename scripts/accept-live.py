@@ -9,11 +9,12 @@ import sys
 import time
 from uuid import uuid4
 
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from insight_agent.agent import Investigator, Settings
 from insight_agent.store import Store
 from insight_agent.semantic import Retriever, LocalEncoder
+
+ROOT = Path(__file__).resolve().parents[1]
 
 CASES = [
     {

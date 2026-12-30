@@ -1,0 +1,16 @@
+services:
+  workbench:
+    build: .
+    ports:
+      - "127.0.0.1:8782:8782"
+    volumes:
+      - workbench-data:/srv/insight/data
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+volumes:
+  workbench-data:

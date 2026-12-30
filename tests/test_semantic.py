@@ -113,3 +113,39 @@ def test_frozen_benchmark_has_section_labels_and_a_disjoint_split(environment):
     test = {c["question"] for c in cases if c["split"] == "test"}
     assert not dev & test
     assert all(c["gold"] or not c["relevant"] for c in cases)
+
+
+def test_rerank_never_adds_a_candidate_or_changes_the_gate(environment):
+    from insight_agent.benchmark import rerank
+
+    store, _, engine = environment
+    snapshot = store.snapshot()
+    for q in ("证明我是谁的东西失效了", "身份凭据库存", "库存不足时不能继续下单"):
+        original = engine.retrieve(snapshot, q, "bm25", limit=10)
+        after = rerank(engine, snapshot, q)
+        assert after["evidence_gate"] == original["evidence_gate"]
+        assert after["candidate_ids"] == [c["chunk_id"] for c in original["results"]]
+        assert {c["chunk_id"] for c in after["results"]} <= set(after["candidate_ids"])
+        assert len(after["results"]) == min(5, len(original["results"]))
+        for i, c in enumerate(after["results"], 1):
+            assert c["rank"] == i and c["vector_score"] == c["score"]
+            assert c["chunk_id"] == after["candidate_ids"][c["bm25_rank"] - 1]
+
+
+def test_rerank_is_opt_in_and_uses_paired_positive_rows(tmp_path):
+    from insight_agent.benchmark import benchmark
+
+    normal = benchmark(tmp_path / "normal", DummyEncoder(), "dev")
+    assert "rerank" not in normal["summary"]
+    comparison = benchmark(
+        tmp_path / "comparison", DummyEncoder(), "dev", compare_rerank=True
+    )
+    assert (
+        comparison["summary"]["rerank"]["negative_false_accepts"]
+        == normal["summary"]["bm25"]["negative_false_accepts"]
+    )
+    for result in comparison["rerank_vs_bm25"].values():
+        assert (
+            len(result["improved"]) + len(result["regressed"]) + result["unchanged"]
+            == comparison["positive_cases"]
+        )

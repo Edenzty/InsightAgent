@@ -9,6 +9,7 @@ from pathlib import Path
 from threading import RLock
 from time import perf_counter
 
+from .quantity import exact_count_sentence
 from .retrieval import search as bm25
 from .store import Problem
 
@@ -125,6 +126,43 @@ def prepare_model(directory):
         json.dumps(manifest, indent=2), encoding="utf-8"
     )
     return manifest
+
+
+def _single_numeric_match(question: str, text: str) -> bool:
+    """A narrow retrieval signal for one short chunk, never an answer verdict."""
+    if exact_count_sentence(question, text):
+        return True
+    # A single, complete deadline sentence. Exclude lists, alternatives and
+    # exceptions even when the first half looks like an exact numeric match.
+    deadline = re.fullmatch(
+        r"([\u4e00-\u9fff]{5,38}后)(?:应|需|须)?在(?:几|多少)(分钟|小时|秒|天)内([\u4e00-\u9fff]{2,8})[？?]?",
+        question.strip(),
+    )
+    if deadline:
+        subject, unit, action = deadline.groups()
+        return bool(
+            re.fullmatch(
+                rf"{re.escape(subject)}(?:应|需|须)?在\s*\d+(?:\.\d+)?\s*{unit}内{re.escape(action)}[。.]?",
+                text.strip(),
+            )
+        )
+    match = re.fullmatch(
+        r"([\u4e00-\u9fff]{6,40}?[为是])多少(分钟|小时|天|次|秒|个)[？?]?",
+        question.strip(),
+    )
+    if not match or "多少" in match[1]:
+        return False
+    prefix, unit = match.groups()
+    if text.count(prefix) != 1:
+        return False
+    # Require a single number and a closed phrase. Do not infer ranges or options.
+    tail = text.split(prefix, 1)[1]
+    return bool(
+        re.match(
+            rf"\s*\d+(?:\.\d+)?\s*{re.escape(unit)}(?=[ \t]*(?:[，。；,;！!\n]|$))",
+            tail,
+        )
+    )
 
 
 class Retriever:
@@ -256,7 +294,18 @@ class Retriever:
             if mode == "bm25" and sparse
             else bool(dense) and dense[0]["score"] >= policy["cosine_min"]
         )
+        reason = "score" if related else "below_threshold"
+        if (
+            not related
+            and mode == "bm25"
+            and len(chunks) == 1
+            and results
+            and _single_numeric_match(original_query, results[0]["text"])
+        ):
+            related = True
+            reason = "single_numeric_match"
         return {
+            "gate_reason": reason,
             "snapshot_id": snapshot["id"],
             "query": original_query,
             "effective_query": query,

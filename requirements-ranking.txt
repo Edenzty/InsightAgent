@@ -1,0 +1,5 @@
+# Optional reference metrics, separate from the workbench runtime (CPython 3.11)
+ir-measures==0.4.3
+pytrec-eval-terrier==0.5.11
+numpy==2.4.6
+scipy==1.17.1

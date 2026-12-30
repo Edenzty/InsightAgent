@@ -10,6 +10,14 @@ from time import perf_counter
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
+from .excerpts import excerpt_answer, excerpt_hits, http_codes
+from .insights import OFFLINE_MESSAGES
+from .question_scope import (
+    requested_subject,
+    status_followup,
+    vague_request,
+)
+from .quantity import multiple_quantities
 from .retrieval import search
 from .store import Problem
 
@@ -29,15 +37,41 @@ class Answer(BaseModel):
     questions: list[str] = Field(max_length=3)
 
 
-def queries(question, context):
-    parts = [p.strip() for p in re.split(r"[？?；;\n]", question) if p.strip()][:2] or [
+def plan_offline_queries(question, context):
+    parts = [p.strip() for p in re.split(r"[？?；;\n]", question) if p.strip()] or [
         question
     ]
-    if context and any(
-        word in question for word in ["这个", "那它", "继续", "上面", "刚才"]
+    if len(parts) > 2:
+        return [], ("split_question", "请把几段问题分开，先提交最想查证的一段。")
+    if any(len(part) > 500 for part in parts):
+        return [], (
+            "split_question",
+            "请缩短单段问题至 500 字符以内，保留错误提示和想查证的事项。",
+        )
+    previous = context[-1]["question"] if context else ""
+    if len(parts) == 1 and vague_request(parts[0]) and not previous:
+        return [], ("missing_details", "请提供错误码、正在执行的操作与软件版本。")
+    corrected = status_followup(parts[0], previous, http_codes)
+    if corrected:
+        parts[0] = corrected
+    elif (
+        previous
+        and not requested_subject(parts[0])
+        and (
+            any(word in parts[0] for word in ["这个", "那它", "继续", "上面", "刚才"])
+            or vague_request(parts[0])
+        )
     ):
-        parts[0] = context[-1]["question"] + " " + parts[0]
-    return [p[:500] for p in parts]
+        expanded = previous + " " + parts[0]
+        if len(expanded) > 500:
+            return [], ("rewrite_followup", "请写明要查的对象及问题，省去无关背景。")
+        parts[0] = expanded
+    if any(multiple_quantities(part) for part in parts):
+        return [], (
+            "split_question",
+            "请将多个数值问题用问号分开，每段写清所问对象和一个数值条件。",
+        )
+    return parts, None
 
 
 def quote_exact_answer(source: str, answer: str) -> str:
@@ -54,10 +88,16 @@ def quote_exact_answer(source: str, answer: str) -> str:
 
 def check_answer(value, pool):
     result = Answer.model_validate(value).model_dump()
+    if not result["summary"].strip() or any(not q.strip() for q in result["questions"]):
+        raise ValueError("blank_answer_field")
     if result["decision"] == "answer":
         if not result["claims"] or result["questions"]:
             raise ValueError("invalid_answer_shape")
         for claim in result["claims"]:
+            if not claim["text"].strip() or (
+                claim["quote"] and not claim["quote"].strip()
+            ):
+                raise ValueError("blank_claim_field")
             if claim["chunk_id"] not in pool:
                 raise ValueError("citation_not_read")
             source = pool[claim["chunk_id"]]["text"]
@@ -97,7 +137,7 @@ class Tools:
                 self.run["id"], self.run["attempt"], kind, payload, self.trace
             )
 
-    def call(self, name, args, callback):
+    def call(self, name, args, callback, *, candidates=None):
         with self.lock:
             if self.store:
                 self.store.assert_active(self.run["id"], self.run["attempt"])
@@ -116,6 +156,9 @@ class Tools:
             result = callback()
             entry["status"] = "ok"
             entry["result"] = result
+            if candidates:
+                # Review links belong to the local trace, not the model's tool result.
+                entry["candidates"] = candidates
             return result
         except Exception:
             entry["status"] = "error"
@@ -125,16 +168,61 @@ class Tools:
             with self.lock:
                 self.persist(
                     "tool_finished",
-                    {"tool": name, "step": entry["step"], "status": entry["status"]},
+                    {
+                        "tool": name,
+                        "step": entry["step"],
+                        "status": entry["status"],
+                        "elapsed_ms": entry["elapsed_ms"],
+                    },
                 )
 
     def search(self, query):
+        candidates = []
+
         def execute():
             if self.retriever:
                 response = self.retriever.retrieve(
                     self.run["snapshot"], query, self.run.get("retrieval_mode", "bm25")
                 )
                 result = response["results"] if response["evidence_gate"] else []
+                if result and self.run.get("provider") == "offline":
+                    subject = requested_subject(query)
+                    if subject:
+                        cutoff = response.get("gate_policy", {}).get("bm25_min")
+                        result = [
+                            hit
+                            for index, hit in enumerate(result)
+                            if (
+                                not index
+                                or response["mode"] != "bm25"
+                                or cutoff is None
+                                or hit["bm25_score"] >= cutoff
+                            )
+                            and subject.present(hit, hit["text"])
+                        ]
+                        if not result:
+                            response = response | {
+                                "evidence_gate": False,
+                                "gate_reason": "missing_subject",
+                            }
+                if (
+                    not result
+                    and response["results"]
+                    and self.run.get("provider") == "offline"
+                ):
+                    fields = (
+                        "document_id",
+                        "revision",
+                        "chunk_id",
+                        "rank",
+                        "title",
+                        "section",
+                    )
+                    candidates.extend(
+                        {key: chunk[key] for key in fields}
+                        for chunk in response["results"]
+                    )
+                    response = response | {"withheld_count": len(candidates)}
             else:
                 result = search(self.run["snapshot"]["chunks"], query, 5)
                 response = {
@@ -145,7 +233,9 @@ class Tools:
             self.found.update({r["chunk_id"]: r for r in result})
             return response | {"results": result}
 
-        return self.call("search_knowledge", {"query": query}, execute)
+        return self.call(
+            "search_knowledge", {"query": query}, execute, candidates=candidates
+        )
 
     def read_chunks(self, ids):
         def execute():
@@ -183,10 +273,27 @@ class Tools:
 
         @tool
         def get_conversation_context() -> dict:
-            """Read this session's last two completed turns. Old citations require new retrieval."""
+            """Read up to two prior turns with the same snapshot and provider. Retrieve citations again."""
             return self.context()
 
         return [search_knowledge, read_evidence, get_conversation_context]
+
+
+def asks_for_live_data(question):
+    """The offline handbook can explain how to check, but cannot inspect live services."""
+    compact = re.sub(r"\s+", "", question)
+    if re.search(r"如何|怎么|怎样|为什么|排查|步骤|原理|含义|区别|注意事项", compact):
+        return False
+    return bool(
+        re.search(
+            r"(?:现在|当前|此刻|实时|今日|今天).{0,22}(?:多少|几个|哪个|哪些|有无|数量|余额|可用吗|在线吗|状态是什么)",
+            compact,
+        )
+        or re.search(
+            r"(?:帮我|替我|给我)(?:查|看|确认).{0,18}(?:当前|实时|此刻|今天|现在)",
+            compact,
+        )
+    )
 
 
 def offline_model(run):
@@ -194,7 +301,18 @@ def offline_model(run):
     from langchain_core.messages import AIMessage, ToolMessage
     from langchain_core.outputs import ChatGeneration, ChatResult
 
-    target_queries = queries(run["question"], run["context"])
+    target_queries, clarification = plan_offline_queries(
+        run["question"], run["context"]
+    )
+
+    def final_answer(value):
+        return ChatResult(
+            generations=[
+                ChatGeneration(
+                    message=AIMessage(content=json.dumps(value, ensure_ascii=False))
+                )
+            ]
+        )
 
     class Scripted(BaseChatModel):
         @property
@@ -205,6 +323,16 @@ def offline_model(run):
             return self
 
         def _generate(self, messages, **kwargs):
+            if clarification:
+                reason_code, follow_up = clarification
+                return final_answer(
+                    {
+                        "decision": "needs_info",
+                        "summary": OFFLINE_MESSAGES[reason_code],
+                        "claims": [],
+                        "questions": [follow_up],
+                    }
+                )
             received = [m for m in messages if isinstance(m, ToolMessage)]
             searches = [
                 json.loads(m.content) for m in received if m.name == "search_knowledge"
@@ -221,7 +349,7 @@ def offline_model(run):
             ):
                 ids = list(
                     dict.fromkeys(
-                        c["chunk_id"] for s in searches for c in s["results"][:2]
+                        c["chunk_id"] for s in searches for c in excerpt_hits(s)
                     )
                 )[:5]
                 name, args = "read_evidence", {"chunk_ids": ids}
@@ -232,46 +360,70 @@ def offline_model(run):
                     if m.name == "read_evidence"
                     for c in json.loads(m.content)["chunks"]
                 ]
-                if len(run["question"].strip()) < 6 or run["question"].strip() in {
+                if (
+                    len(run["question"].strip()) < 6 and len(target_queries) == 1
+                ) or run["question"].strip() in {
                     "报错了怎么办",
                     "帮我解决问题",
                 }:
                     value = {
                         "decision": "needs_info",
-                        "summary": "需要具体环境与错误信息。",
+                        "summary": OFFLINE_MESSAGES["missing_details"],
                         "claims": [],
                         "questions": ["请提供错误码、正在执行的操作与软件版本。"],
+                    }
+                elif any(asks_for_live_data(q) for q in target_queries):
+                    value = {
+                        "decision": "out_of_scope",
+                        "summary": OFFLINE_MESSAGES["live_data"],
+                        "claims": [],
+                        "questions": [],
+                    }
+                elif evidence and any(not s["results"] for s in searches):
+                    missing = next(s["query"] for s in searches if not s["results"])
+                    value = {
+                        "decision": "needs_info",
+                        "summary": OFFLINE_MESSAGES["partial"],
+                        "claims": [],
+                        "questions": [
+                            f"请为「{missing[:100]}」补充相关手册或单独提问。"
+                        ],
+                    }
+                elif (
+                    not evidence
+                    and len(target_queries) == 1
+                    and run["context"]
+                    and http_codes(target_queries[0])
+                    and http_codes(run["context"][-1]["question"])
+                ):
+                    codes = "、".join(sorted(http_codes(target_queries[0])))
+                    value = {
+                        "decision": "needs_info",
+                        "summary": OFFLINE_MESSAGES["missing_detail_evidence"],
+                        "claims": [],
+                        "questions": [
+                            f"请核对 HTTP {codes}，或补充该状态码的手册原文。"
+                        ],
                     }
                 elif not evidence:
                     value = {
                         "decision": "out_of_scope",
-                        "summary": "当前知识快照没有检索到相关资料，请补充文档。",
+                        "summary": OFFLINE_MESSAGES[
+                            "missing_subject"
+                            if any(
+                                s.get("gate_reason") == "missing_subject"
+                                for s in searches
+                            )
+                            else "weak_evidence"
+                            if any(s.get("withheld_count") for s in searches)
+                            else "no_evidence"
+                        ],
                         "claims": [],
                         "questions": [],
                     }
                 else:
-                    value = {
-                        "decision": "answer",
-                        "summary": "以下为离线脚本摘录，请核对原文；不代表真实模型的理解效果。",
-                        "questions": [],
-                        "claims": [
-                            {
-                                "text": c["text"][:160],
-                                "chunk_id": c["chunk_id"],
-                                "quote": c["text"][:160],
-                            }
-                            for c in evidence
-                        ],
-                    }
-                return ChatResult(
-                    generations=[
-                        ChatGeneration(
-                            message=AIMessage(
-                                content=json.dumps(value, ensure_ascii=False)
-                            )
-                        )
-                    ]
-                )
+                    value = excerpt_answer(searches, evidence)
+                return final_answer(value)
             return ChatResult(
                 generations=[
                     ChatGeneration(
@@ -297,6 +449,7 @@ def offline_model(run):
 class Settings:
     allow_live: bool = False
     model_name: str | None = None
+    rates: dict[str, str] | None = None
 
 
 class Investigator:
@@ -351,15 +504,33 @@ class Investigator:
                 self.store.assert_active(rid, run["attempt"])
                 if run["provider"] == "deepseek":
                     self.store.consume_model_attempt(rid)
-                self.store.progress(
-                    rid, run["attempt"], "model_started", {"provider": run["provider"]}
-                )
-                result = handler(
-                    request.override(
-                        tools=[t for t in request.tools if t.name in allowed]
+                info = {"provider": run["provider"]}
+                if run["provider"] == "deepseek":
+                    info.update(
+                        model=self.settings.model_name, rates=self.settings.rates
                     )
+                self.store.progress(rid, run["attempt"], "model_started", info)
+                start = perf_counter()
+                try:
+                    result = handler(
+                        request.override(
+                            tools=[t for t in request.tools if t.name in allowed]
+                        )
+                    )
+                except Exception:
+                    self.store.progress(
+                        rid,
+                        run["attempt"],
+                        "model_failed",
+                        {"elapsed_ms": round((perf_counter() - start) * 1000, 2)},
+                    )
+                    raise
+                self.store.progress(
+                    rid,
+                    run["attempt"],
+                    "model_finished",
+                    {"elapsed_ms": round((perf_counter() - start) * 1000, 2)},
                 )
-                self.store.progress(rid, run["attempt"], "model_finished", {})
                 return result
 
             @wrap_tool_call

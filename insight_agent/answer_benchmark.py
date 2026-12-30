@@ -9,6 +9,7 @@ import unicodedata
 from collections import Counter
 from pathlib import Path
 from statistics import mean
+from tempfile import TemporaryDirectory
 from time import perf_counter
 
 import httpx
@@ -33,7 +34,9 @@ def score(answer: str, labels: list[str]) -> dict:
     references = [normalize(label) for label in labels]
     answer_chars = Counter(answer)
     overlap = [
-        2 * sum((answer_chars & Counter(reference)).values()) / (len(answer) + len(reference))
+        2
+        * sum((answer_chars & Counter(reference)).values())
+        / (len(answer) + len(reference))
         for reference in references
         if answer and reference
     ]
@@ -93,7 +96,11 @@ def query_model(client, model, question, chunks, anchored=False):
         },
     )
     response.raise_for_status()
-    body = json.loads(response.json()["message"]["content"])
+    envelope = response.json()
+    message = envelope.get("message") if isinstance(envelope, dict) else None
+    if not isinstance(message, dict) or not isinstance(message.get("content"), str):
+        raise ValueError("invalid_model_response")
+    body = json.loads(message["content"])
     if not isinstance(body, dict) or not isinstance(body.get("answer"), str):
         raise ValueError("invalid_answer_shape")
     return body
@@ -135,14 +142,191 @@ def verify_citation(
     return identity, "verified", checked["claims"][0]["quote"]
 
 
-def evaluate(dataset: Path, retrieval: Path, output: Path, model: str, count: int, anchored: bool):
+def verbatim_match(source: str, answer: str) -> str:
+    """Inspect the original characters, including overlapping repeats."""
+    if not answer.strip():
+        return "empty"
+    start = source.find(answer)
+    if start < 0:
+        return "absent"
+    return "multiple" if source.find(answer, start + 1) >= 0 else "unique"
+
+
+def assess_output(body, sources, anchored, labels, gold):
+    """Retain the submitted source separately from the accepted citation."""
+    index = body.get("source") if sources else None
+    if type(index) is not int:
+        index = None
+    selected = sources[index - 1] if index and 1 <= index <= len(sources) else None
+    proposed = body.get("quote") if sources and not anchored else None
+    identity, status, quote = (
+        verify_citation(body, sources, anchored)
+        if sources
+        else (None, "no_evidence", None)
+    )
+    result = score(body["answer"], labels)
+    return result | {
+        "answer": body["answer"],
+        "source_index": index,
+        "selected_passage": selected["chunk_id"] if selected else None,
+        "submitted_quote": proposed if isinstance(proposed, str) else None,
+        "verbatim_match": verbatim_match(selected["text"], body["answer"])
+        if selected
+        else None,
+        "cited_passage": identity,
+        "citation_status": status,
+        "quote": quote,
+        "verifiable_quote": bool(identity),
+        "grounded_exact": result["exact_match"] and identity == gold,
+    }
+
+
+def _summary(rows, modes):
+    summary = {
+        "gold_in_bm25_top3": sum(
+            row["gold_passage"] in row["retrieved_passages"] for row in rows
+        )
+    }
+    for mode in modes:
+        values = [row["conditions"][mode] for row in rows if mode in row["conditions"]]
+        summary[mode] = {
+            "completed": len(values),
+            "exact_matches": sum(r["exact_match"] for r in values),
+            "mean_char_f1": mean(r["char_f1"] for r in values) if values else None,
+            "verifiable_quotes": sum(r["verifiable_quote"] for r in values),
+            "grounded_exact_answers": sum(r["grounded_exact"] for r in values),
+            "request_or_parse_errors": sum("error" in r for r in values),
+            "prior_errors": sum(len(r.get("prior_errors", [])) for r in values),
+            "citation_statuses": dict(Counter(r["citation_status"] for r in values)),
+        }
+    return summary
+
+
+def _digest(report):
+    data = json.dumps(
+        report,
+        ensure_ascii=False,
+        sort_keys=True,
+        allow_nan=False,
+        separators=(",", ":"),
+    )
+    return hashlib.sha256(data.encode()).hexdigest()
+
+
+def _save(output, header, rows):
+    report = header | {"rows": rows, "summary": _summary(rows, header["modes"])}
+    report["checkpoint_sha256"] = _digest(report)
+    # Replace only a complete checkpoint, within the same filesystem.
+    with TemporaryDirectory(dir=output.parent, prefix=".answer-") as folder:
+        pending = Path(folder) / "report.json"
+        pending.write_text(
+            json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8"
+        )
+        pending.replace(output)
+    return report
+
+
+def _resume(output, header, plan):
+    report = json.loads(output.read_bytes())
+    if (
+        not isinstance(report, dict)
+        or report.get("schema_version") != header["schema_version"]
+    ):
+        raise ValueError("legacy or unsupported checkpoint; use a fresh output")
+    fingerprint = report.pop("checkpoint_sha256", None)
+    if _digest(report) != fingerprint:
+        raise ValueError("answer checkpoint contents changed")
+    report["checkpoint_sha256"] = fingerprint
+    for field, value in header.items():
+        if report.get(field) != value:
+            raise ValueError("different benchmark setting: " + field)
+    rows = report["rows"]
+    if not isinstance(rows, list) or len(rows) > len(plan):
+        raise ValueError("unexpected checkpoint size")
+    for index, row in enumerate(rows):
+        if any(row.get(k) != v for k, v in plan[index].items()):
+            raise ValueError("different question order or retrieval results")
+        found = set(row["conditions"])
+        allowed = set(header["modes"])
+        if not found <= allowed or (index < len(rows) - 1 and found != allowed):
+            raise ValueError("unexpected checkpoint conditions")
+    return report
+
+
+def evaluate(
+    dataset: Path,
+    retrieval: Path,
+    output: Path,
+    model: str,
+    count: int,
+    anchored: bool,
+    *,
+    resume=False,
+    retry_errors=False,
+    timeout_seconds: int = 60,
+):
+    from filelock import FileLock, Timeout
+
+    if type(timeout_seconds) is not int or timeout_seconds < 1:
+        raise ValueError("request timeout must be a positive number of seconds")
+    if retry_errors and not resume:
+        raise ValueError("--retry-errors requires --resume")
+    output.parent.mkdir(parents=True, exist_ok=True)
+    lock = FileLock(str(output) + ".lock", timeout=0)
+    try:
+        lock.acquire()
+    except Timeout as exc:
+        raise RuntimeError("answer report already in use") from exc
+    try:
+        if output.is_symlink() or output.resolve() in {
+            dataset.resolve(),
+            retrieval.resolve(),
+        }:
+            raise ValueError(
+                "output must be distinct from inputs and cannot be a symlink"
+            )
+        if output.exists() and not resume:
+            raise FileExistsError(
+                "output already exists; use --resume or choose a new report"
+            )
+        if not output.is_file() and resume:
+            raise FileNotFoundError(output)
+        return _run(
+            dataset,
+            retrieval,
+            output,
+            model,
+            count,
+            anchored,
+            resume,
+            retry_errors,
+            timeout_seconds,
+        )
+    finally:
+        lock.release()
+
+
+def _run(
+    dataset,
+    retrieval,
+    output,
+    model,
+    count,
+    anchored,
+    resume,
+    retry_errors,
+    timeout_seconds,
+):
     import pyarrow.parquet as parquet
 
-    rankings = json.loads(retrieval.read_text(encoding="utf-8"))
+    ranking_bytes = retrieval.read_bytes()
+    rankings = json.loads(ranking_bytes)
     source_hash = hashlib.sha256(dataset.read_bytes()).hexdigest()
     if rankings["source_sha256"] != source_hash:
         raise ValueError("retrieval report did not use this dataset")
-    raw = parquet.read_table(dataset, columns=["id", "context", "question", "answers"]).to_pylist()
+    raw = parquet.read_table(
+        dataset, columns=["id", "context", "question", "answers"]
+    ).to_pylist()
     passages, cases = build_cases(raw, rankings["cases"])
     if count < 1 or count > len(cases):
         raise ValueError("question count outside retrieval cases")
@@ -150,55 +334,79 @@ def evaluate(dataset: Path, retrieval: Path, output: Path, model: str, count: in
         raise ValueError("retrieval questions differ from the frozen sampling order")
     passage_by_id = {entry["chunk_id"]: entry for entry in passages}
     raw_by_id = {entry["id"]: entry for entry in raw}
-    modes = ("anchored",) if anchored else ("direct", "retrieved")
-    rows = []
-    output.parent.mkdir(parents=True, exist_ok=True)
-    with httpx.Client(base_url=OLLAMA, timeout=60, trust_env=False, follow_redirects=False) as client:
+    if len(raw_by_id) != len(raw):
+        raise ValueError("duplicate question identifiers")
+    modes = ["anchored"] if anchored else ["direct", "retrieved"]
+    plan = []
+    for case, ranked in zip(cases[:count], rankings["rows"][:count], strict=True):
+        if case["gold"] != ranked["gold"]:
+            raise ValueError("retrieval gold passage differs from dataset")
+        ids = ranked["modes"]["bm25"]["top5"][:3]
+        if (
+            not ids
+            or len(set(ids)) != len(ids)
+            or any(k not in passage_by_id for k in ids)
+        ):
+            raise ValueError("invalid retrieval candidates")
+        plan.append(
+            {"id": case["id"], "gold_passage": case["gold"], "retrieved_passages": ids}
+        )
+    with httpx.Client(
+        base_url=OLLAMA,
+        timeout=timeout_seconds,
+        trust_env=False,
+        follow_redirects=False,
+    ) as client:
         response = client.get("/api/tags")
         response.raise_for_status()
         installed = next(
             (tag for tag in response.json()["models"] if tag["model"] == model), None
         )
-        if not installed or installed["size"] <= 0 or "cloud" in model.casefold():
+        if (
+            not installed
+            or installed["size"] <= 0
+            or "cloud" in model.casefold()
+            or installed.get("remote_model")
+            or installed.get("remote_host")
+            or not installed.get("digest")
+        ):
             raise ValueError("model must be installed on the local Ollama instance")
-        report = {
+        header = {
+            "schema_version": 2,
+            "protocol": "cmrc-bm25-top3-verbatim-v1",
             "dataset_sha256": source_hash,
-            "retrieval_sha256": hashlib.sha256(retrieval.read_bytes()).hexdigest(),
+            "retrieval_sha256": hashlib.sha256(ranking_bytes).hexdigest(),
             "model": model,
             "model_digest": installed["digest"],
             "scope": "CMRC validation extractive QA with local Ollama and production BM25 top 3",
             "modes": modes,
             "planned_cases": count,
-            "rows": rows,
         }
-        for index, ranked in enumerate(rankings["rows"][:count]):
-            item = raw_by_id[ranked["id"]]
-            selected_ids = ranked["modes"]["bm25"]["top5"][:3]
-            row = {
-                "id": item["id"],
-                "gold_passage": ranked["gold"],
-                "retrieved_passages": selected_ids,
-                "conditions": {},
-            }
-            selected = [passage_by_id[key] for key in selected_ids]
-            for condition in (modes if index % 2 == 0 else modes[::-1]):
+        report = _resume(output, header, plan) if resume else _save(output, header, [])
+        rows = report["rows"]
+        for index, planned in enumerate(plan):
+            if index == len(rows):
+                rows.append(planned | {"conditions": {}})
+            row = rows[index]
+            item = raw_by_id[row["id"]]
+            selected = [passage_by_id[key] for key in row["retrieved_passages"]]
+            for condition in modes if index % 2 == 0 else modes[::-1]:
+                previous = row["conditions"].get(condition)
+                if previous is not None and not (retry_errors and "error" in previous):
+                    continue
                 sources = [] if condition == "direct" else selected
                 start = perf_counter()
                 try:
-                    answer = query_model(client, model, item["question"], sources, anchored)
-                    validated_id, citation_status, quote = (
-                        verify_citation(answer, sources, anchored)
-                        if sources else (None, "no_evidence", None)
+                    answer = query_model(
+                        client, model, item["question"], sources, anchored
                     )
-                    result = score(answer["answer"], item["answers"]["text"])
-                    result |= {
-                        "answer": answer["answer"],
-                        "cited_passage": validated_id,
-                        "citation_status": citation_status,
-                        "quote": quote,
-                        "verifiable_quote": bool(validated_id),
-                        "grounded_exact": result["exact_match"] and validated_id == ranked["gold"],
-                    }
+                    result = assess_output(
+                        answer,
+                        sources,
+                        anchored,
+                        item["answers"]["text"],
+                        planned["gold_passage"],
+                    )
                 except (httpx.HTTPError, ValueError, KeyError) as exc:
                     result = {
                         "error": type(exc).__name__,
@@ -208,30 +416,20 @@ def evaluate(dataset: Path, retrieval: Path, output: Path, model: str, count: in
                         "verifiable_quote": False,
                         "grounded_exact": False,
                     }
-                row["conditions"][condition] = result | {
-                    "elapsed_ms": round((perf_counter() - start) * 1000)
-                }
-            rows.append(row)
-            report["summary"] = {
-                "gold_in_bm25_top3": sum(
-                    entry["gold_passage"] in entry["retrieved_passages"] for entry in rows
-                )
-            }
-            for condition in modes:
-                values = [entry["conditions"][condition] for entry in rows]
-                report["summary"][condition] = {
-                    "completed": len(values),
-                    "exact_matches": sum(entry["exact_match"] for entry in values),
-                    "mean_char_f1": mean(entry["char_f1"] for entry in values),
-                    "verifiable_quotes": sum(entry["verifiable_quote"] for entry in values),
-                    "grounded_exact_answers": sum(entry["grounded_exact"] for entry in values),
-                    "request_or_parse_errors": sum("error" in entry for entry in values),
-                    "citation_statuses": dict(Counter(entry["citation_status"] for entry in values)),
-                }
-            pending = output.with_suffix(".tmp")
-            pending.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
-            pending.replace(output)
-            print(f"{index + 1}/{count} {item['id']}", flush=True)
+                if previous is not None:
+                    result["prior_errors"] = [
+                        *previous.get("prior_errors", []),
+                        {
+                            "error": previous["error"],
+                            "elapsed_ms": previous["elapsed_ms"],
+                            "timeout_seconds": previous.get("timeout_seconds", 60),
+                        },
+                    ]
+                result["timeout_seconds"] = timeout_seconds
+                result["elapsed_ms"] = round((perf_counter() - start) * 1000)
+                row["conditions"][condition] = result
+                report = _save(output, header, rows)
+                print(f"{index + 1}/{count} {item['id']} {condition}", flush=True)
     return report
 
 
@@ -243,9 +441,31 @@ def main():
     p.add_argument("--model", default=DEFAULT_MODEL)
     p.add_argument("--questions", type=int, default=30)
     p.add_argument("--anchor-citations", action="store_true")
+    p.add_argument(
+        "--timeout-seconds",
+        type=int,
+        default=60,
+        help="Local service operation timeout (default: 60 seconds)",
+    )
+    p.add_argument(
+        "--resume", action="store_true", help="Continue a matching v2 checkpoint"
+    )
+    p.add_argument(
+        "--retry-errors",
+        action="store_true",
+        help="With --resume, retry failed requests only in addition to unfinished work",
+    )
     args = p.parse_args()
     report = evaluate(
-        args.dataset, args.retrieval, args.output, args.model, args.questions, args.anchor_citations
+        args.dataset,
+        args.retrieval,
+        args.output,
+        args.model,
+        args.questions,
+        args.anchor_citations,
+        resume=args.resume,
+        retry_errors=args.retry_errors,
+        timeout_seconds=args.timeout_seconds,
     )
     print(json.dumps(report["summary"], ensure_ascii=False))
 

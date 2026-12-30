@@ -6,7 +6,7 @@ from uuid import uuid4
 
 
 def demo(output):
-    from .store import Store, Problem
+    from .store import Store
     from .agent import Investigator
 
     path = Path(output)
@@ -79,15 +79,34 @@ def demo(output):
 def main():
     parser = argparse.ArgumentParser(description="InsightAgent 独立知识与笔记助手")
     sub = parser.add_subparsers(dest="command", required=True)
+    from . import team_cli
+
+    team_cli.register(sub)
     serve = sub.add_parser("serve")
     serve.add_argument("--database", default="data/insight-v3.sqlite3")
     serve.add_argument("--port", type=int, default=8782)
     serve.add_argument("--live", action="store_true")
+    serve.add_argument(
+        "--local-review",
+        action="store_true",
+        help="单人模式可按次用本机 Ollama 的 qwen3.5:4b 复核已显示的离线摘录",
+    )
     serve.add_argument("--model-directory")
+    serve.add_argument(
+        "--input-cny-per-million", help="可选，每百万输入 token 估价，单位元"
+    )
+    serve.add_argument(
+        "--output-cny-per-million", help="可选，每百万输出 token 估价，单位元"
+    )
     prepare = sub.add_parser("prepare-model")
     prepare.add_argument("--directory", default="data/models/bge-small-zh-v1.5")
     comparison = sub.add_parser("benchmark")
     comparison.add_argument("--output", required=True)
+    comparison.add_argument(
+        "--rerank",
+        action="store_true",
+        help="附加 BM25 前十候选按 BGE 余弦分数重排的对照",
+    )
     comparison.add_argument("--split", choices=["dev", "test"], default="test")
     comparison.add_argument(
         "--model-directory", default="data/models/bge-small-zh-v1.5"
@@ -97,14 +116,24 @@ def main():
     evaluate = sub.add_parser("evaluate")
     evaluate.add_argument("--output", required=True)
     args = parser.parse_args()
-    if args.command == "serve":
+    if args.command == "team":
+        team_cli.run(args)
+    elif args.command == "serve":
         from .app import create_app
+        from .usage import prices
         import uvicorn
+
+        try:
+            tariff = prices(args.input_cny_per_million, args.output_cny_per_million)
+        except ValueError as exc:
+            parser.error(str(exc))
 
         uvicorn.run(
             create_app(
                 args.database,
                 live=args.live,
+                local_review=args.local_review,
+                rates=tariff,
                 model=os.environ.get("INSIGHT_MODEL"),
                 model_directory=args.model_directory,
             ),
@@ -124,7 +153,12 @@ def main():
 
         output = Path(args.output)
         output.mkdir(parents=True, exist_ok=False)
-        result = benchmark(output, LocalEncoder(args.model_directory), args.split)
+        result = benchmark(
+            output,
+            LocalEncoder(args.model_directory),
+            args.split,
+            compare_rerank=args.rerank,
+        )
         print(
             json.dumps(
                 {k: v for k, v in result.items() if k not in {"rows", "embedding"}},

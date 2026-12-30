@@ -1,12 +1,11 @@
 import json
-from pathlib import Path
 from uuid import uuid4
 import httpx
 import pytest
 from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.messages import AIMessage, ToolMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
-from insight_agent.agent import Investigator, Tools, check_answer, queries
+from insight_agent.agent import Investigator, Tools, check_answer
 from insight_agent.store import Store, Problem
 
 
@@ -113,7 +112,12 @@ def test_fabricated_quotes_and_unknown_ids_rejected():
 def test_extractive_quote_requires_a_unique_verbatim_answer():
     source = "提交前先校验账户状态，再保存记录。"
     claim = {"text": "校验账户状态", "chunk_id": "C-known", "quote": ""}
-    answer = {"decision": "answer", "summary": "手册已覆盖", "claims": [claim], "questions": []}
+    answer = {
+        "decision": "answer",
+        "summary": "手册已覆盖",
+        "claims": [claim],
+        "questions": [],
+    }
     result = check_answer(answer, {"C-known": {"text": source}})
     assert result["claims"][0]["quote"] == source
     for different_source in ("只有其他内容。", source + source):

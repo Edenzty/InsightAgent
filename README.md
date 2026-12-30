@@ -1,93 +1,105 @@
-# InsightAgent · 技术知识与笔记工作台
+# InsightAgent · 技术手册问答与查证工作台
 
-Python 3.11 / FastAPI / DeepAgents 0.7.43 / LangGraph SQLite 检查点 / BGE 中文向量 / BM25 / RRF。
+技术支持人员收到工单，既要找到处理办法，也要知道答案来自哪一版手册。InsightAgent 让人先限定资料范围，再按引文回查原文。资料不足时，用户可以补充问题，或主动改查自己有权阅读的其他手册。
 
-导入技术手册，管理文档修订与发布，选择关键词、向量或混合检索，生成带原文引用的回答；任务失败后可继续检查点，完成后人工复核、保存和导出笔记。与外卖项目独立运行、独立存储。
+[三账号权限演练](docs/TEAM_ACCESS.md) · [200 题问答与引文对照](docs/PUBLIC_RETRIEVAL.md#L21-L31) · [逐题结果](docs/public-evaluation/cases.csv) · [代码导览](docs/PROJECT_MAP.md) · [操作指南](docs/WORKBENCH.md)
 
-## 本机打开
+## 选错手册时，用户如何找到依据？
 
-双击 **start-demo.cmd**，访问 http://127.0.0.1:8782/ ，本地单用户，无需登录。
+**工单示例**　“HTTP 403 权限不足怎么排查？”
 
-v0.3 使用 data/insight-v3.sqlite3，保留旧 8781 服务和旧数据。默认回答是明确标注的脚本摘录，实际经过 DeepAgents 工具调用；检索向量是本机 CPU 上真实运行的 BGE，不是随机向量。
+1. 在「知识问答」里只选《网络连接与 TLS 排查》，用默认的离线摘录提问。当前手册没有可靠依据，页面说明本次查了什么，保留候选片段供核对。如果只问“一直报错，帮我看看”，系统会先请用户补充报错和操作信息。
+2. 点击 **「改查全部可见手册」**。系统保留原问题和检索方式，按当前账号权限重新查询已发布的手册，创建新任务。旧任务的范围保持不变，后续提问沿用新范围。
 
-## 本轮完成的升级
+<img src="docs/images/retry.png" width="565" alt="限定网络连接与 TLS 排查手册后，页面提供改查全部可见手册按钮">
 
-| 能力 | 实现 |
-|---|---|
-| 三路检索 | BM25、BGE-small-zh-v1.5 512维向量、RRF；显示原始分数、排名、查询术语补充与耗时 |
-| 索引与范围 | SQLite 持久向量缓存，绑定模型指纹、片段编号和正文摘要；先按资料范围过滤再排序 |
-| 文档生命周期 | Markdown/TXT 草稿、发布、回滚、退役、逐行版本差异；任务固定历史资料快照 |
-| 图恢复 | 使用真实 LangGraph SQLite Checkpointer，失败后接续已完成节点，另可明确从头重跑 |
-| 执行控制 | 排队、阶段事件、尝试记录、取消、图代次和迟到写回控制；任务预算与共享请求账本 |
-| 证据与反馈 | 每条主张绑定本轮已读原文，摘录可按精确位置生成引文，人工复核绑定结果摘要 |
-| 工作台 | 会话、限定文档问答、三种检索并排对比、评测报告和错误题、笔记与 Markdown 导出 |
+3. 展开 **「查看原文」**。核对《HTTP 接口排查手册》r1 [第 7 行](insight_agent/seed/http.md?plain=1#L7)，确认要查的是账号角色、资源归属和接口权限配置。核对后可保存笔记，导出时保留出处。
 
-运行时只开放会话、搜索和证据读取三个领域工具。程序不授权 Agent 执行 shell、写任意文件或创建子 Agent。
+<img src="docs/images/local-source.png" width="565" alt="HTTP 接口排查手册第 7 行高亮显示，包含版本、章节、文件名和原文">
 
-## 真实评测结果
+页面不会自动放宽搜索范围。修改问题、切换会话或原手册失效后，旧按钮不能沿用。此入口仅用于离线摘录，且需要另有可查手册。[前端处理](insight_agent/web/app.js#L272-L294) · [浏览器回归](tests/manual_smoke.py#L259)
 
-默认 12 篇自编手册，46 个片段。20 条开发题用于规则与门控选择，40 条冻结测试题用于报告；测试集为 35 条有标注证据题和 5 条库外题。
+## 两个部门、三个账号能看到什么？
 
-| 方法 | 正例宏平均章节 Recall@5 | MRR | nDCG@5 | 库外误接收 |
-|---|---:|---:|---:|---:|
-| BM25 | 95.7% | 0.914 | 0.918 | 0/5 |
-| BGE向量 | 94.3% | 0.850 | 0.870 | 1/5 |
-| RRF混合 | 95.7% | 0.888 | 0.898 | 1/5 |
+**个人模式**在本机 8782 端口运行，免登录。**团队模式**在 8783 端口运行，使用独立账号。部门共享已发布的手册，个人的提问、复核、笔记和看板相互隔离。
 
-在这组自编题中，BM25 和混合检索的章节召回率相同，BM25 的 MRR 更高。因此工作台默认使用 BM25，仍可按问题切换和对比。评测报告保留逐题结果和失败案例。
+两个部门起初各有相同的 12 篇示例手册。验证隔离时，请用支持部新增的《支持部故障登记流程》做对照。
 
-公开数据补测在 848 个 CMRC 2018 候选段上固定 200 道标注题，比较 BM25、BGE 和 RRF 的检索效果，并用本地 Qwen3.5 4B 对照问答和引用结果。[公开评测与复现步骤](docs/PUBLIC_RETRIEVAL.md)
+| 账号 | 操作 | 可核对的结果 |
+| --- | --- | --- |
+| `lin` · 技术支持编辑 | 新建手册，先存草稿，再发布 r1 | 发布后，同部门的人才能读到正文 |
+| `mei` · 技术支持只读成员 | 查询故障登记处理时限，保存笔记 | 能查到“16 分钟”，不能发布手册。lin 看不到 mei 的笔记 |
+| `chen` · 人事编辑 | 打开手册列表，改查全部可见手册 | 人事部查不到支持部新增的手册，编辑身份不扩大部门范围 |
 
-**当前回归通过 50 项自动化测试。** 测试包括引用定位、虚构引文拒绝、检查点恢复和 SDK 协议模拟。[验证记录](docs/VERIFICATION.md)包含指标定义、数据摘要与故障场景。
+让 lin 退役手册后，再用 mei 查看相关旧任务、重试或导出。团队模式会重新检查身份和资料版本，隐藏依赖失效版本的记录。已经下载的文件无法收回。
 
-## 使用与验证
+[按步骤试一遍](docs/TEAM_ACCESS.md) · [临时账号配置](insight_agent/team_cli.py#L70-L72) · [服务端权限测试](tests/test_team.py) · [转岗与撤权测试](tests/test_directory.py)
 
-- 检索对比、文档版本、故障恢复、人工复核和笔记见 [验收步骤](docs/ACCEPTANCE.md)。
-- 检索、任务恢复和文档版本的处理流程见 [代码导览](docs/PROJECT_MAP.md)。
+安装[开发依赖](docs/WORKBENCH.md#安装与复现)后，可用一条命令复核上表。用例读取演练文档中的手册原文，使用临时账号和本地接口，退出后清理数据。
+
+```powershell
+& .\.venv\Scripts\python.exe -m pytest -q tests/test_team.py::test_readme_team_walkthrough
+```
+
+## 为什么改了引文生成方式？
+
+在 CMRC 2018 开发集抽取的 200 道题中，标注段落都进了检索前三名，但仍有 **40 题**的模型引文无法在所指段落中找到。于是改为让模型给出答案并选择来源。只有答案在该段原文中能唯一定位时，程序才截取对应引文。
+
+同一批 848 个候选段、同一份 BM25 前三名结果，使用本地 Ollama 运行 `qwen3.5:4b`。
+
+| 做法 | 答案精确匹配 | 引文通过校验 | 答案匹配且引文命中标注段 |
+| --- | ---: | ---: | ---: |
+| 模型复制引文 | 101/200 | 106/200 | 67/200 |
+| 程序定位原文 | 135/200 | 143/200 | **92/200** |
+
+最后一列多通过 25 题，其中新增通过 45 题，另有 20 题退化。两版同时改了提示和引文处理，无法单独归因。数据只反映本次抽取式问答实验。[评测方法与失败样例](docs/PUBLIC_RETRIEVAL.md) · [逐题复核](docs/public-evaluation/cases.csv)
+
+**换一批资料再测。** 在 XQuAD 中文版的 96 题问答子集上，两种方式分别通过 23 题和 43 题，6 题退化。移除相关主题后，BM25 仍对 207 题中的 197 题放行。仅凭检索分数判断“资料足够”仍有风险。[跨语料测试与局限](docs/XQUAD_ZH.md)
+
+### 为什么默认用 BM25？
+
+12 篇自编手册共 46 个片段。用 20 道开发题调整规则，另用 40 道冻结题测试。前两项指标在 35 道有标注依据的题上计算，另 5 道库外题单独统计。
+
+| 检索方式 | 章节召回率 Recall@5 | 首个相关章节的平均倒数排名 MRR | 库外误接收 |
+| --- | ---: | ---: | ---: |
+| BM25 关键词 | 95.7% | 0.914 | 0/5 |
+| BGE 中文向量 | 94.3% | 0.850 | 1/5 |
+| RRF 融合两路排名 | 95.7% | 0.888 | 1/5 |
+
+这批手册中，BM25 和 RRF 的召回率相同，BM25 更早排出相关章节，因此默认选它。章节召回率衡量检索覆盖程度，答案正确性需要另测。[逐题排名](docs/v3/retrieval-test.json) · [计分规则](docs/QUALITY_REVIEW.md#5-用开源评测库重新计分)
+
+## 回答有没有被采用？
+
+用户可标记「直接采用」「修改后采用」或「未采用」。看板分开显示反馈覆盖面和采纳情况，可从汇总数字回到原任务核对问题与证据。
+
+<img src="docs/images/metric-cards.png" width="876" alt="四条本地测试任务，三条填写用途，其中两条被采用">
+
+上图使用 **4 条本机测试记录** 演示计算方法。3 条填写用途，填写率为 3/4。其中 1 条直接采用、1 条修改后采用、1 条未采用，已反馈回答的采纳率为 2/3。未填写的回答不进入采纳率分母。这组数据仅用于验证统计逻辑。[指标定义](docs/WORKBENCH.md#产品看板) · [统计测试](tests/test_insights.py)
 
 ## 安装与复现
 
-本机隔离环境已经准备好。新机器：
+在 Windows PowerShell 中使用 Python 3.11。初次安装需要联网，默认问答无需模型权重或 API 密钥。
 
-~~~powershell
+```powershell
+git clone https://github.com/Edenzty/InsightAgent.git
+Set-Location InsightAgent
 py -3.11 -m venv .venv
-& '.\.venv\Scripts\python.exe' -m pip install -e '.[dev,semantic]'
-& '.\.venv\Scripts\python.exe' -m insight_agent prepare-model
-& '.\.venv\Scripts\python.exe' -m insight_agent serve
-& '.\.venv\Scripts\python.exe' -m pytest -q
-& '.\.venv\Scripts\python.exe' -m insight_agent benchmark --split test --output data/evaluations/EVAL-my-test
-~~~
+& .\.venv\Scripts\python.exe -m pip install -c requirements-lock.txt -e .
+& .\.venv\Scripts\python.exe -m insight_agent serve
+```
 
-模型准备命令显式下载固定修订，并逐文件核对 SHA-256。默认查询只读取本地模型，不联网下载。prepare-model 需要系统 curl；镜像下载也必须匹配相同摘要。Python 依赖版本记录在 requirements-lock.txt。
+打开 [个人工作台](http://127.0.0.1:8782/)。要验证权限，在项目根目录另开一个终端运行以下命令。
 
-## 模型与运行方式
+```powershell
+& .\.venv\Scripts\python.exe -m insight_agent team demo
+```
 
-| 使用场景 | 模型与输出 | 核对入口 |
-|---|---|---|
-| 工作台默认模式 | 用脚本从检索结果中摘录原文。BGE 在本机负责向量检索，回答由脚本生成。 | [工作台验收](docs/ACCEPTANCE.md) |
-| 工作台在线问答 | 启用在线模式后调用 DeepSeek。生成失败时保留失败状态，供用户查看或重试。 | [8 条在线验收记录](docs/LIVE_ACCEPTANCE.md) |
-| CMRC 2018 本地评测 | 独立运行 [问答评测脚本](insight_agent/answer_benchmark.py)，通过本机 Ollama 调用 Qwen3.5 4B。 | [200 道题的对照结果与复现步骤](docs/PUBLIC_RETRIEVAL.md) |
+在三个标签页分别打开 [团队工作台](http://127.0.0.1:8783/)，用终端输出的临时密钥分别登录。按 Ctrl+C 正常退出会清理临时团队数据。持久化账号请参考[团队指南](docs/TEAM_ACCESS.md#持久模式)。
 
-工作台目前没有 Ollama 问答选项。200 道中文阅读理解题的结果仅适用于上述本地评测，DeepSeek 在线验收使用单独的自编题集。
+### 实现与边界
 
-### DeepSeek
+- **Python / FastAPI** 提供问答、手册、复核和看板接口。**DeepAgents** 调用受限的检索与证据读取工具，**LangGraph** 将检查点写入 **SQLite**，任务失败后可继续或从头重跑。
+- 默认由脚本从原文摘录答案。个人模式可选 DeepSeek 在线问答，团队模式仅支持离线问答。BGE 向量检索需要另配权重。上文的 Qwen 问答数据来自独立评测。
+- 支持 Markdown、TXT 和带文字层的 PDF。项目用于受信任电脑上的个人实践和多账号演练，未接入企业统一登录，不提供扫描件 OCR。请勿直接对公网开放。
 
-已完成 8 条自编 DeepSeek 真实在线验收，含失败与修正重测共 35 次模型请求；不能据此宣称通用回答准确率。见 [真实验收记录](docs/LIVE_ACCEPTANCE.md)。只有显式设置 DEEPSEEK_API_KEY、INSIGHT_MODEL，使用 serve --live 并在页面选择真实模型才会发起请求。
-
-单任务上限 8 个模型步骤和 10 次业务工具调用；真实请求使用持久化 40 次预算账本，失败和超时也登记。取消不能撤回已发出的请求；继续检查点仍可能重发失败的模型步骤。不要把恢复理解为模型 API 的恰好一次计费保证。
-
-当前没有联网搜索、PDF/OCR、多用户权限或生产部署。真实生成失败保留失败状态，不会自动换成脚本答案冒充成功。
-
-## 来源
-
-实际基于 [DeepAgents](https://github.com/langchain-ai/deepagents) 与 [LangGraph 持久化](https://docs.langchain.com/oss/python/langgraph/persistence)，应用层生命周期、检索、证据、任务和页面为本项目新增。
-
-向量使用 [BAAI BGE-small-zh-v1.5](https://huggingface.co/BAAI/bge-small-zh-v1.5) 的 [Qdrant ONNX 转换](https://huggingface.co/Qdrant/bge-small-zh-v1.5)，通过 FastEmbed/ONNX CPU 运行；本项目未训练模型或修改框架核心。详见 [THIRD_PARTY.md](THIRD_PARTY.md)。
-
-项目由 Codex 辅助开发。源码包含应用、测试、评测报告与来源说明；数据库、模型、凭据与运行日志不随源码发布。
-
-[2026-12-02 发布前复核](docs/release/RELEASE_CHECK.md)记录本次重新执行的检查，以及历史在线验收的范围。
-
-## 验证范围与来源
-
-[2026-12-01 验证记录](docs/AUDIT_20261201.md)包含模型接口测试与框架源码比对。
+[完整安装与离线检查](docs/WORKBENCH.md#安装与复现) · [故障恢复和验收](docs/ACCEPTANCE.md) · [依赖与开源许可](THIRD_PARTY.md) · [开发与来源说明](docs/WORKBENCH.md#来源)

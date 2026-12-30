@@ -1,0 +1,8 @@
+# SOURCE_MANIFEST.json binds each file to the exact bytes in Git.
+# Preserve both LF and CRLF for the existing source and frozen evaluation files.
+* -text
+
+insight_agent/web/vendor/cmaps/*.bcmap binary
+
+# Preserve the two trailing spaces in the original Adobe CMap license verbatim.
+insight_agent/web/vendor/ADOBE-CMAPS-LICENSE.txt whitespace=-blank-at-eol

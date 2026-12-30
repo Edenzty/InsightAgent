@@ -1,8 +1,11 @@
-import time
+import tomllib
+from pathlib import Path
+from insight_agent import __version__
 import pytest
 from fastapi.testclient import TestClient
 from insight_agent.app import create_app
 from insight_agent.agent import Investigator
+from api_helpers import await_run
 from test_recovery import fail_after_read
 
 WRITE = {"X-Insight-Local": "1"}
@@ -12,16 +15,6 @@ WRITE = {"X-Insight-Local": "1"}
 def client(tmp_path):
     with TestClient(create_app(tmp_path / "api-v3.sqlite3")) as client:
         yield client
-
-
-def await_run(client, rid):
-    deadline = time.monotonic() + 30
-    while time.monotonic() < deadline:
-        run = client.get("/api/runs/" + rid).json()
-        if run["status"] not in {"QUEUED", "RUNNING"}:
-            return run
-        time.sleep(0.1)
-    pytest.fail("background run timeout")
 
 
 def test_events_feedback_and_checkpoint_are_exposed(client):
@@ -38,6 +31,8 @@ def test_events_feedback_and_checkpoint_are_exposed(client):
     run = await_run(client, created["id"])
     assert run["status"] == "SUCCEEDED" and run["result"]["checkpoint_id"]
     assert len(run["attempts"]) == 1
+    assert run["usage"]["registered"] == 0 and run["usage"]["estimated_cny"] == "0"
+    assert all(c["elapsed_ms"] >= 0 for c in run["usage"]["calls"])
     events = client.get("/api/runs/" + run["id"] + "/events").json()
     assert any(e["kind"] == "tool_finished" for e in events)
     assert (
@@ -60,7 +55,9 @@ def test_events_feedback_and_checkpoint_are_exposed(client):
 
 
 def test_semantic_unavailable_and_document_diff_are_explicit(client):
-    assert client.get("/api/config").json()["version"] == "0.3.0"
+    spec = Path(__file__).resolve().parents[1] / "pyproject.toml"
+    version = tomllib.loads(spec.read_text("utf-8"))["project"]["version"]
+    assert client.get("/api/config").json()["version"] == __version__ == version
     assert (
         client.post(
             "/api/search/compare", json={"query": "身份认证"}, headers=WRITE
@@ -87,6 +84,18 @@ def test_semantic_unavailable_and_document_diff_are_explicit(client):
         ).status_code
         == 404
     )
+
+
+def test_diff_counts_content_starting_with_repeated_signs(client):
+    for content in ["# Guide\n--old text", "# Guide\n++new text"]:
+        response = client.post(
+            "/api/documents",
+            json={"id": "signs", "title": "Guide", "content": content},
+            headers=WRITE,
+        )
+        assert response.status_code == 200
+    diff = client.get("/api/documents/signs/diff?from_revision=1&to_revision=2").json()
+    assert diff["added_lines"] == diff["removed_lines"] == 1
 
 
 def test_api_resume_reuses_real_checkpoint_and_cancel_is_terminal(client):

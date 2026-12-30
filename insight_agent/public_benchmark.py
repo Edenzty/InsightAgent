@@ -47,7 +47,9 @@ def build_cases(rows: list[dict], maximum: int) -> tuple[list[dict], list[dict]]
         answers = row["answers"]
         exact_span = any(
             text and 0 <= start and context[start : start + len(text)] == text
-            for text, start in zip(answers["text"], answers["answer_start"], strict=True)
+            for text, start in zip(
+                answers["text"], answers["answer_start"], strict=True
+            )
         )
         if not question.strip() or not exact_span:
             continue
@@ -104,7 +106,9 @@ def evaluate(dataset: Path, output: Path, encoder: LocalEncoder, maximum: int) -
         "elapsed_seconds": round(perf_counter() - start, 2),
     }
     pending = output / "report.tmp"
-    pending.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+    pending.write_text(
+        json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
     pending.replace(output / "report.json")
     return report
 

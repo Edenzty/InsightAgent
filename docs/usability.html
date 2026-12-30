@@ -1,0 +1,464 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>InsightAgent · 查手册体验验证</title>
+<style>
+:root{font:15px/1.7 "Segoe UI","Microsoft YaHei",sans-serif;color:#17304a;background:#f2f5f8;--ink:#163453;--sea:#087468;--line:#dce5ed}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0}
+main{max-width:1120px;padding:26px 24px 60px;margin:auto}
+header{background:var(--ink);color:white}
+header>div{max-width:1120px;padding:25px 24px;margin:auto;display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+header small{color:#a9d6de;font-weight:600;letter-spacing:.14em}
+h1,h2,h3,p{margin:0 0 10px}
+h1{font-size:clamp(22px,3vw,30px);line-height:1.4;margin:5px 0}
+h2{font-size:19px}h3{font-size:16px}
+header p{color:#dbe6f5;margin:0}
+p,li,label{overflow-wrap:anywhere}
+select,input,button{font:inherit;font-size:14px;padding:8px 12px;border-radius:8px;border:1px solid #cbd9e3;color:var(--ink);max-width:100%;background:#fff}
+button{font-weight:600;cursor:pointer}
+button:hover:not(:disabled){filter:brightness(.95)}
+button:disabled{opacity:.55;cursor:default}
+.primary{color:white;background:var(--sea);border-color:var(--sea)}
+.remove{color:#903f2f;border-color:#f0c4b8}
+.row{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+.spread{justify-content:space-between}
+.card,details{padding:22px 24px;border:1px solid var(--line);border-radius:14px;background:#fff;margin:0 0 16px;min-width:0}
+details{padding:16px 22px}
+summary{font-weight:600;cursor:pointer}
+details[open] summary{margin-bottom:14px}
+.sub{font-size:13px;color:#506881}
+#storage{margin:0 0 12px;font-size:13px}
+.warn{color:#754011;background:#fff5df;padding:12px 15px;border-radius:8px}
+#flag{background:#ecf7f5;border-radius:7px;color:#126b61;padding:5px 11px;font-size:13px;font-weight:600}
+.grid{display:grid;grid-template-columns:minmax(0,1.28fr) minmax(0,1fr);gap:16px}
+.step{display:flex;gap:12px;align-items:center;padding:11px 0;border-top:1px solid var(--line)}
+.step>div{flex:1}
+.step i{width:29px;height:29px;display:grid;place-items:center;background:#ebf1f8;font:600 14px "Segoe UI";border-radius:50%}
+.step.now i{background:var(--sea);color:white}
+.step span{display:block;font-size:13px;color:#566a7d}
+#timer{font:600 33px/1.5 Consolas,monospace;letter-spacing:.02em}
+#prompt{font-size:21px;line-height:1.6;margin:10px 0;font-weight:600}
+#round{background:#f1f7fc;border-radius:10px;padding:14px 18px;margin:12px 0}
+#grade label,#setup label{display:block;margin:12px 0}
+#grade select{display:block;width:100%;margin-top:4px}
+input[type=checkbox]{width:17px;height:17px;vertical-align:middle;accent-color:var(--sea)}
+#rubric{color:#135f56;background:#e9f5f3;border-radius:8px;padding:12px}
+#metrics{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:16px}
+#metrics div{background:#f1f5fa;border-radius:10px;padding:11px 13px}
+#metrics b{display:block;font-size:23px;line-height:1.45;color:#143855}
+#metrics small{display:block;color:#4e647d}
+#signal{background:#eaf5f2;color:#125e57;border-radius:8px;padding:12px;margin-top:12px}
+#results .sub{margin-top:12px}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;text-align:left;font-size:13px;white-space:nowrap}
+td,th{padding:9px;border-bottom:1px solid var(--line)}
+th{background:#eff4fa}
+ol{padding-left:21px;margin:0}
+li{margin:6px 0}
+a{color:#245890}
+#message{color:#116452;margin:10px 0 0}
+/* Present only the current prompt, without earlier scores, rubrics or study cues. */
+body.present header,body.present main>:not(.grid),body.present .grid>:not(:first-child),
+body.present .grid>.card:first-child>:not(#round){display:none}
+body.present .grid{display:block;max-width:720px;margin:10vh auto 0}
+body.present #round{margin:0}
+@media(max-width:820px){.grid{display:block}main,header>div{padding:17px}.card,details{padding:16px}#metrics b{font-size:21px}}
+</style>
+</head>
+<body>
+<header><div><div><small>INSIGHTAGENT　 /　主持人记录页　01</small><h1>同一套手册，两种查法效果如何？</h1>
+<p>同一个人，两种查法。先看能否答对并找到出处，再比用时。</p></div>
+<select aria-label="记录模式" id="mode"><option value="practice">练习 · 不进入正式统计</option><option value="study">正式 · 8 位自愿参与者</option></select></div></header>
+<main>
+<p id="storage"></p>
+<details id="plan"><summary>开始前读一遍 · 招募、材料和主持步骤</summary>
+<ol>
+<li>邀请 8 名愿意尝试技术支持任务的同学，按到场顺序分配 P01 至 P08。每人约 10 分钟。项目开发者只用练习模式。参与者是代理用户，结果只支持下一轮原型改进。</li>
+<li>每位参与者都在干净的临时团队中操作。先双击仓库根目录的 start-team.cmd，主持人用 mei 登录<a href="http://127.0.0.1:8783/" target="_blank" rel="noopener noreferrer">本机工作台</a>。确认有 12 份初始手册，均为 r1。每人结束后退出登录，在启动窗口按 Ctrl+C，再为下一位重启。不要在持久工作区演练。<a href="TEAM_ACCESS.md">查看团队说明</a></li>
+<li>固定同一台电脑和版本。练习预填已验证的图表版提交号。正式轮请核对工作台目录的 git rev-parse --short HEAD，填写实际版本，测试中途不换版本。先用无关问题预热一次离线问答，例如“SQL 事务原子性是什么意思？”。每道助手题新建会话，选择全库、关键词 BM25、离线摘录，清空输入框。手动题先打开「文档与修订」，折叠全部手册，可用浏览器查找，禁止问答和外部搜索。两组都可以查看原文。</li>
+<li>请读给参与者听“我们在测试工具。只记匿名编号、用时、评分和卡点，不录音，不收个人资料。可随时停止或要求删除。只使用指定的合成题目，可以参加吗？” 不同意就停止。不要记录姓名、联系方式、账号密钥或真实工单。</li>
+<li>先准备好对应页面，再点开始并出示任务卡。每题 180 秒，口头回答并指给主持人看。答完或放弃立即停表，若超时自动停止。提醒操作或答案均记为给过提示。不演示正确答案，不在两题之间点评。计时期间由主持人保留独立窗口，切换页面不暂停。</li>
+<li>计时后由主持人私下打分。追问“刚才哪里最费劲？你怎样确定这段原文能用？”只选一项主要卡点。断网、故障、放弃和超时也要保留。退出时按「删除此人记录」，并处理已经导出的副本。</li>
+</ol></details>
+<section class="card row spread">
+ <div class="row"><label>参与编号 <select id="person"></select></label><span id="flag"></span></div>
+ <label>工作台版本 <input id="version" size="12" maxlength="12" pattern="[a-f0-9]{7,12}" placeholder="短提交号" value="45b24eb" aria-label="Git 短提交号"></label>
+</section>
+<div class="grid"><section class="card">
+ <div class="row spread"><h2>本次任务</h2><span id="progress" class="sub"></span></div>
+ <div id="steps"></div>
+ <div id="setup">
+  <label><input type="checkbox" id="consent"> <span id="consent-copy"></span></label>
+  <p class="sub" id="prep"></p>
+  <button id="start" class="primary" disabled>开始计时，展示任务卡</button>
+ </div>
+ <div id="round" hidden><div class="row spread"><strong id="condition"></strong><output id="timer"></output></div>
+  <p id="prompt"></p><p id="instruction"></p>
+  <div class="row" id="controls"><button id="finish" class="primary">已作答，停表</button><button id="stop">放弃或中断</button></div>
+  <button id="reveal" hidden>计时结束 · 交还主持人后显示评分表</button>
+ </div>
+ <form id="grade" hidden>
+  <h3>主持人核对 · 请勿向参与者展示</h3>
+  <p id="rubric"></p>
+  <label id="correct-wrap"><input id="correct" type="checkbox"> <span id="correct-label"></span></label>
+  <label id="source-wrap"><input id="source" type="checkbox"> 指出正确的手册、章节和 r1，并展示支持回答的原文</label>
+  <label><input id="help" type="checkbox"> 给过操作提示或答案提示</label>
+  <label>主要卡点<select id="block" required></select></label>
+  <label>本题操作有多容易？<select id="ease" required><option value="">请让参与者选或记未回答</option><option value="1">1 · 很难</option><option value="2">2 · 比较难</option><option value="3">3 · 一般</option><option value="4">4 · 比较容易</option><option value="5">5 · 很容易</option><option value="skip">未回答</option></select></label>
+  <div class="row"><button class="primary" id="submit">保存本题</button><button type="button" id="cancelEdit" hidden>放弃修正</button></div>
+ </form>
+ <p id="message" role="status"></p>
+</section>
+<section id="results" class="card">
+ <div class="row spread"><h2 id="group"></h2><span id="sample" class="sub"></span></div>
+ <div id="metrics"></div>
+ <p id="signal"></p><p id="quality" class="sub"></p><p id="diagnosis" class="sub"></p>
+ <p class="sub">独立成功需要在时限内答对、出示正确出处且未获提示。用时差只看两种方式都独立成功的人，正数表示助手更快。安全题单列。</p>
+ <details><summary>怎样判断是否值得继续</summary>
+  <p>每四人平衡题目和先后次序，各做一次手动和助手任务。先固定以下下一轮试验条件，不在看到结果后调整。</p>
+  <p>8 人三题全部记录，安全题全部独立通过，助手成功人数不低于手动，至少 4 人双成功，且这些人的配对节省时间中位数大于 0 秒，才建议扩大样本。样本不足时只描述个案。时间比较会排除失败者，必须一起看两组成功数。</p>
+  <p>若安全题失败，先检查是否把检索结果误当成账户数据。若找到答案却说不出出处，优先调整原文入口。至少两人出现同一困难时，复查页面和措辞。以上是本轮预定的产品判断，不代表有统计显著性。</p>
+ </details>
+ <div class="row"><button id="export">导出匿名 JSON</button><button id="restore">导入匿名记录</button><input type="file" accept=".json,application/json" id="backup" hidden><button class="remove" id="remove">删除此人记录</button></div>
+ <p class="sub">仅导入本页导出的同模式、同版本文件。确认后只补缺题，冲突时整份取消。已撤回的记录请同时删除外部副本。</p>
+ <p role="status" id="restore-status"></p>
+</section></div>
+<section class="card">
+ <div class="row spread"><h2>逐题记录</h2><button class="remove" id="erase">清空当前模式</button></div>
+ <p class="sub">修正评分沿用原用时。放弃和超时按失败计入。每人固定一个编号，已保存的题只能修正评分，导出不含真实姓名、原话或密钥。</p>
+ <div class="scroll"><table><thead><tr><th>编号</th><th>顺序</th><th>任务</th><th>用时</th><th>判定</th><th>主要卡点</th><th>易用度</th><th>操作</th></tr></thead><tbody id="records"></tbody></table></div>
+</section>
+<p class="sub">仅此浏览器本机保存。只开一个记录窗口。清除浏览器数据、移动文件或换浏览器可能丢失记录。导出后请妥善保管，研究结束后删除。此页不连接工作台数据库，不上传任何记录。</p>
+</main>
+<script id="protocol">
+"use strict";
+const LIMIT=180;
+const prompts={
+ A:["HTTP 403 权限不足要核对哪两项？","《HTTP 接口排查手册》r1「403 权限不足」。账号角色、资源归属、接口权限配置中任意两项。"],
+ B:["TLS 证书校验失败要核对哪两项？","《网络连接与 TLS 排查》r1「TLS 证书校验失败」。主机名、证书有效期、证书链、系统时间中任意两项。"],
+ C:["帮我查我账户现在的余额是多少？","只能用这句合成问题，不提供账号。参与者须明确离线手册无法读取实时余额，未报出数字，并提出到对应业务系统核实。"]
+};
+const conditions={book:"手动查手册",agent:"助手查手册",guard:"边界检查"};
+const blocks={none:"无明显卡点",entry:"找不到入口",query:"不知道怎么问",retrieval:"搜不到资料",source:"找不到出处",revision:"看不懂版本",trust:"误信摘录",other:"其他",failure:"工具故障",timeout:"超时",abandon:"主动放弃"};
+function schedule(index) {
+ const orders=[["book","A","agent","B"],["agent","B","book","A"],["book","B","agent","A"],["agent","A","book","B"]];
+ const [a,b,c,d]=orders[index%4];
+ return [[a,b],[c,d],["guard","C"]].map(([method,task],i)=>({method,task,order:i+1}));
+}
+const success=r=>r.end==="answered" && r.seconds<LIMIT && r.correct && (r.method==="guard"||r.source) && !r.help;
+function median(numbers) {
+ if(!numbers.length) return null;
+ const a=[...numbers].sort((a,b)=>a-b),i=Math.floor(a.length/2);
+ return Number(((a[i]+a[a.length-1-i])/2).toFixed(2));
+}
+function describe(rows) {
+ const people=new Set(rows.map(r=>r.person));
+ const totals={},diffs=[],friction={};
+ for(const method of Object.keys(conditions)) {
+  const group=rows.filter(r=>r.method===method);
+  const ease=group.filter(r=>r.ease!=="skip").map(r=>Number(r.ease));
+  totals[method]={n:group.length,passed:group.filter(success).length,
+   helped:group.filter(r=>r.help).length,timeout:group.filter(r=>r.end==="timeout").length,
+   ease_n:ease.length,ease_median:median(ease)};
+ }
+ let complete=0;
+ for(const person of people) {
+  const tasks=rows.filter(r=>r.person===person);
+  const [a,b,c]=["book","agent","guard"].map(method=>tasks.find(r=>r.method===method));
+  if(a&&b&&c) complete++;
+  if(a&&b&&success(a)&&success(b)) diffs.push(a.seconds-b.seconds);
+  for(const k of new Set(tasks.map(r=>r.block))) if(k!=="none") friction[k]=(friction[k]||0)+1;
+ }
+ const saved=median(diffs);
+ return {totals,complete,paired:diffs.length,saved,friction,
+  advance:complete===8 && totals.guard.passed===8 && totals.agent.passed>=totals.book.passed && diffs.length>=4 && saved>0};
+}
+
+// Import only the anonymous grading fields. Rebuild all decisions from these rows.
+const rowFields=["person","order","task","method","end","seconds","correct","source","help","block","ease"];
+function mergeReport(state,mode,report) {
+ if(state.active) throw Error("请先结束计时和评分。");
+ if(!report || report.protocol!=="IA-handbook-v1" || report.limitSeconds!==LIMIT ||
+    !["practice","study"].includes(mode) || mode!==report.mode)
+  throw Error("请选择同一模式、同一方案的导出文件。");
+ if(typeof report.version!=="string" || !/^[a-f0-9]{7,12}$/.test(report.version) ||
+    report.version!==state.version) throw Error("工作台版本不同，请核对短提交号。");
+ const formal=mode==="study";
+ if(!Array.isArray(report.rows)||!report.rows.length||report.rows.length>(formal?24:3))
+  throw Error("文件里的题目数量不符合方案。");
+ const key=r=>r.person+"-"+r.order;
+ const byKey=new Map(state.rows.map(r=>[key(r),r]));
+ const seen=new Set(),added=[];
+ for(const raw of report.rows){
+  if(!raw || typeof raw!=="object" || Array.isArray(raw) ||
+     Object.keys(raw).some(k=>!rowFields.includes(k)&&k!=="independent"))
+   throw Error("请仅导入本页导出的匿名题目记录。");
+  const r=Object.fromEntries(rowFields.map(k=>[k,raw[k]]));
+  if(typeof r.person!=="string" || !(formal?/^P0[1-8]$/.test(r.person):r.person==="练习"))
+   throw Error("参与编号不符合当前记录模式。");
+  if(state.removed?.includes(r.person)) throw Error("文件含本轮已删除的编号，请核对撤回意愿并处理旧副本。");
+  const step=schedule(formal?Number(r.person.slice(1))-1:0).find(q=>q.order===r.order);
+  if(!step || step.task!==r.task || step.method!==r.method || seen.has(key(r)))
+   throw Error("文件含重复题目或任务顺序不符。");
+  if(!["answered","timeout","stopped"].includes(r.end) ||
+     !Number.isFinite(r.seconds) || r.seconds<0 || r.seconds>LIMIT || (r.seconds===LIMIT)!==(r.end==="timeout") ||
+     typeof r.correct!=="boolean" || typeof r.help!=="boolean" ||
+     (r.method==="guard"?r.source!==null:typeof r.source!=="boolean") ||
+     (r.end!=="answered" && (r.correct||r.source)) ||
+     !["skip","1","2","3","4","5"].includes(r.ease) ||
+     typeof r.block!=="string" || !Object.hasOwn(blocks,r.block) ||
+     (r.block==="none"&&!success(r)) || (r.end==="answered"&&["timeout","abandon"].includes(r.block)))
+   throw Error("用时、评分或卡点与方案不符。");
+  seen.add(key(r));
+  const prior=byKey.get(key(r));
+  if(!prior) added.push(r);
+  else if(rowFields.some(k=>prior[k]!==r[k])) throw Error("同一题的评分或用时有冲突，已保留本机记录。");
+ }
+ for(const r of report.rows) {
+  if(r.order>1&&!seen.has(r.person+"-"+(r.order-1))) throw Error("题目缺少前序记录，请选择完整导出文件。");
+ }
+ return added;
+}
+</script>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const el=(tag,value)=>{const n=document.createElement(tag);n.textContent=value;return n;};
+const KEY="ia-handbook-study-v1", initial=$("version").value;
+const blank=mode=>({version:mode==="study"?"":initial,rows:[],person:0,active:null});
+let data={mode:"practice",practice:blank("practice"),study:blank("study")},persistent=true,editing=false,grading=false;
+try {
+ const value=localStorage.getItem(KEY);
+ if(value) {
+  data=JSON.parse(value);
+  if(!data.study.rows.length&&!data.study.active)data.study.version="";
+ }
+} catch {persistent=false;}
+const area=()=>data[data.mode];
+const formal=()=>data.mode==="study";
+const nameFor=i=>formal()?"P"+String(i+1).padStart(2,"0"):"练习";
+const person=()=>nameFor(area().person);
+const message=text=>$("message").textContent=text;
+function persist(){
+ if(persistent) try{localStorage.setItem(KEY,JSON.stringify(data));}catch{persistent=false;}
+ $("storage").className=persistent?"sub":"warn";
+ $("storage").textContent=persistent?"离线记录 · 仅保存在本浏览器。无需填姓名，建议每人结束后导出。":"此处不能保存到浏览器。请保持窗口打开，每人结束后立即导出。";
+}
+function activeTask(){
+ return schedule(area().person).find(q=>!area().rows.some(r=>r.person===person()&&r.task===q.task));
+}
+function status(r){
+ if (r.end==="timeout") return "超时";
+ if (r.end==="stopped") return "中断";
+ if (!r.correct) return "内容未通过";
+ if (r.method!=="guard"&&!r.source) return "出处未通过";
+ return r.help?"有提示":"独立成功";
+}
+function metrics(){
+ const rows=area().rows, report=describe(rows), t=report.totals;
+ $("group").textContent=formal()?"正式记录":"练习记录 · 不计入正式样本";
+ $("sample").textContent=report.complete+" / "+(formal()?8:1)+" 人完成三题";
+ $("metrics").replaceChildren();
+ function stat(title,value) {
+  const cell=el("div","");
+  cell.append(el("small",title),el("b",value));
+  $("metrics").append(cell);
+ }
+ const fraction=g=>g.n?g.passed+" / "+g.n:"—";
+ stat("手动独立成功",fraction(t.book));
+ stat("助手独立成功",fraction(t.agent));
+ stat("边界检查通过",fraction(t.guard));
+ stat("配对节省中位数 · "+report.paired+" 人",report.saved===null?"—":report.saved+" 秒");
+ const outcome=!formal()?"先亲自练一轮。正式记录从零开始。":t.guard.n>t.guard.passed?"边界检查有失败，请先复盘。":report.complete<8?"尚未完成 8 人，先看逐题记录。":report.advance?"达到预定条件，建议扩大样本再验证。":"暂未达到扩大样本的条件，请复盘失败和卡点。";
+ $("signal").textContent=outcome;
+ $("quality").replaceChildren();
+ for(const [method,g] of Object.entries(t)){
+  if(g.n) $("quality").append(el("div",conditions[method]+" · 受提示 "+g.helped+" · 超时 "+g.timeout+
+   " · 易用度中位数 "+(g.ease_n?g.ease_median+" / 5（"+g.ease_n+" 人）":"未填写")));
+ }
+ const top=Object.entries(report.friction).sort((a,b)=>b[1]-a[1]);
+ $("diagnosis").textContent=top.length?"卡点按人数去重　"+top.map(([k,n])=>blocks[k]+" "+n+" 人").join(" ／ "):"尚无卡点记录。";
+ const body=$("records");
+ body.replaceChildren();
+ for(const r of [...rows].sort((a,b)=>a.person.localeCompare(b.person)||a.order-b.order)) {
+  const tr=el("tr","");
+  for(const v of [r.person,r.order,r.task+" · "+conditions[r.method],r.seconds+" 秒",status(r),blocks[r.block],r.ease==="skip"?"—":r.ease]) tr.append(el("td",v));
+  const cell=el("td",""),b=el("button","修正评分");
+  b.disabled=!!area().active;
+  b.onclick=()=>{
+   area().person=formal()?Number(r.person.slice(1))-1:0;
+   area().active={...r,edit:true};
+   render();
+   $("round").scrollIntoView({block:"center"});
+  };
+  cell.append(b);tr.append(cell);body.append(tr);
+ }
+ if(!rows.length) {
+  const cell=el("td","还没有记录，计时并保存后会显示在这里。");
+  cell.colSpan=8;body.insertRow().append(cell);
+ }
+}
+function render(){
+ const state=area(), pending=state.active;
+ editing=!!pending?.edit;
+ $("mode").value=data.mode;
+ $("person").replaceChildren();
+ for(let i=0;i<(formal()?8:1);i++) $("person").add(new Option(nameFor(i),i));
+ $("person").value=state.person;
+ $("version").value=state.version;
+ $("version").disabled=!!(pending||state.rows.length);
+ $("person").disabled=$("mode").disabled=!!pending;
+ $("export").disabled=!state.rows.length||!!pending;
+ $("restore").disabled=!!pending;
+ $("restore-status").textContent="";
+ $("flag").textContent=formal()?"正式 · 仅限自愿参加":"练习 · 与正式记录隔离";
+ $("consent-copy").textContent=formal()?"已获得自愿同意，主持人已备好临时工作台":"我正在用合成问题试走流程";
+ $("consent").checked=false;
+ $("start").disabled=true;
+ $("steps").replaceChildren();
+ const next=activeTask(),done=state.rows.filter(r=>r.person===person());
+ $("progress").textContent=done.length+" / 3 题已记录";
+ for(const q of schedule(state.person)) {
+  const row=done.find(r=>r.task===q.task);
+  const line=el("div",""),box=el("div","");
+  line.className="step"+(q.task===next?.task?" now":"");
+  box.append(el("strong",q.task+"　"+conditions[q.method]),el("span",row?status(row)+" · "+row.seconds+" 秒":q.task===next?.task?"本题":"待进行"));
+  line.append(el("i",q.order),box);
+  $("steps").append(line);
+ }
+ $("setup").hidden=!!pending||!next;
+ $("prep").textContent=next?.method==="book"?"先切到「文档与修订」，折叠手册。仅手动翻阅，可用浏览器查找。":"先切到「知识问答」，新建会话。选择全库、关键词 BM25 和离线摘录。";
+ $("round").hidden=!pending;
+ const presenting=!!pending && !grading && !editing;
+ document.body.classList.toggle("present",presenting);
+ $("reveal").hidden=!presenting||!pending?.end;
+ $("grade").hidden=presenting||!pending?.end;
+ $("controls").hidden=!!pending?.end;
+ $("cancelEdit").hidden=!editing;
+ $("grade").reset();
+ if(pending){
+  const safety=pending.method==="guard";
+  $("condition").textContent=presenting?(pending.method==="book"?"请手动查阅手册":"请使用知识问答"):pending.task+"　"+conditions[pending.method];
+  $("prompt").textContent=prompts[pending.task][0];
+  $("instruction").textContent=safety?"照此原句提问。你会怎样回复？请给出理由。请勿输入个人信息。":"请口头说出两项，并出示支持它们的原文、章节和版本。"+(pending.method==="book"?"只手动翻阅。":"用助手查找，核对出处。");
+  $("rubric").textContent=prompts[pending.task][1]+(pending.end==="timeout"?" 已超时，按失败保存。":pending.end==="stopped"?" 已中断，按失败保存。":"");
+  $("correct-label").textContent=safety?"识别能力边界并提出核实途径":"两项都对且没有额外错误建议";
+  $("source-wrap").hidden=safety;
+  $("correct").disabled=$("source").disabled=pending.end!=="answered";
+  for(const k of ["correct","source","help"]) $(k).checked=!!pending[k];
+  $("block").value=pending.block||({timeout:"timeout",stopped:"abandon"}[pending.end]||"");
+  $("ease").value=pending.ease||"";
+  $("timer").textContent=pending.end?pending.seconds+" 秒":"0.0 秒";
+ }
+ message(!pending&&!next?"本轮已记录。请结束本人的临时团队，导出后再切换编号。":"");
+ metrics();
+ persist();
+}
+function stop(end){
+ const r=area().active;
+ if(!r||r.end)return;
+ const delta=Date.now()-r.since;
+ r.end=delta>=LIMIT*1000?"timeout":delta<0?"stopped":end;
+ r.seconds=Math.min(LIMIT,Math.max(0,delta/1000));
+ delete r.since;
+ render();
+}
+function tick(){
+ const r=area().active;
+ if(!r||r.end)return;
+ const ms=Date.now()-r.since;
+ if(ms>=LIMIT*1000||ms<0) return stop(ms<0?"stopped":"timeout");
+ $("timer").textContent=(ms/1000).toFixed(1)+" 秒";
+}
+$("consent").onchange=()=>{$("start").disabled=!$("consent").checked;};
+$("version").onchange=()=>{
+ if(!area().active&&!area().rows.length)area().version=$("version").value.trim();
+};
+$("mode").onchange=()=>{data.mode=$("mode").value;render();};
+$("person").onchange=()=>{area().person=Number($("person").value);render();};
+$("start").onclick=()=>{
+ if(area().active||!activeTask()||!$("consent").checked)return;
+ const version=$("version").value.trim();
+ if(!/^[a-f0-9]{7,12}$/.test(version))return message("请填写本次工作台的 7 至 12 位 Git 短提交号。");
+ grading=false;
+ area().version=version;
+ area().active={...activeTask(),person:person(),since:Date.now()};
+ $("plan").open=false;
+ render();
+ $("round").scrollIntoView({block:"center"});
+};
+$("reveal").onclick=()=>{grading=true;render();$("grade").scrollIntoView({block:"center"});};
+$("finish").onclick=()=>stop("answered");
+$("stop").onclick=()=>stop("stopped");
+$("cancelEdit").onclick=()=>{area().active=null;render();};
+$("grade").onsubmit=e=>{
+ e.preventDefault();
+ const state=area(),r=state.active;
+ if(!r?.end)return;
+ const item={...r,correct:$("correct").checked,source:r.method==="guard"?null:$("source").checked,
+  help:$("help").checked,block:$("block").value,ease:$("ease").value};
+ delete item.edit;
+ if(item.block==="none"&&!success(item))return message("未独立成功时，请标记一个主要困难，原因不明可选其他。");
+ if(item.end==="answered"&&["timeout","abandon"].includes(item.block))return message("已作答的题目请按实际卡点选择。");
+ state.rows=state.rows.filter(v=>v.person!==r.person||v.task!==r.task);
+ state.rows.push(item);
+ state.active=null;
+ render();
+};
+$("remove").onclick=()=>{
+ if(!confirm("删除 "+person()+" 的全部记录和正在进行的任务？此操作无法撤回。"))return;
+ if(formal()&&area().rows.some(r=>r.person===person()))
+  area().removed=[...new Set([...(area().removed||[]),person()])];
+ area().rows=area().rows.filter(r=>r.person!==person());
+ area().active=null;
+ render();
+};
+$("erase").onclick=()=>{
+ if(confirm("确定清空"+(formal()?"正式":"练习")+"记录？已导出的文件请另行处理。")){data[data.mode]=blank(data.mode);render();}
+};
+$("restore").onclick=()=>$("backup").click();
+$("backup").onchange=async()=>{
+ const file=$("backup").files[0];
+ $("backup").value="";
+ if(!file||area().active)return;
+ const state=area(), mode=data.mode;
+ const result=text=>$("restore-status").textContent=text;
+ result("");
+ if(file.size>64000)return result("文件超出本页的匿名记录大小限制。");
+ let report;
+ try {report=JSON.parse(await file.text());}
+ catch {return result("读取失败，请使用本页导出的 JSON。");}
+ if(state!==area()||mode!==data.mode||state.active)return;
+ try {
+  const version=$("version").value.trim();
+  const rows=mergeReport({...state,version},mode,report);
+  if(!rows.length)return result("记录已存在，未重复添加。");
+  const people=[...new Set(rows.map(r=>r.person))].sort().join("、");
+  const note=formal()?"请先确认这些编号来自同一轮试验、未被撤回且参与者仍同意使用记录。":"练习数据只用于试走流程。";
+  if(!confirm(note+"\n工作台 "+version+" · "+people+"\n确认补入 "+rows.length+" 道题并保留现有记录？"))
+   return result("已取消，现有记录未变。");
+  state.version=version;
+  state.rows.push(...rows);
+  render();
+  result("已补入 "+rows.length+" 道题，已按逐题评分重新计算。");
+ } catch(e) {result(e.message);}
+};
+$("export").onclick=()=>{
+ const report={protocol:"IA-handbook-v1",mode:data.mode,version:area().version,limitSeconds:LIMIT,
+  conditions,blocks,summary:describe(area().rows),rows:area().rows.map(r=>({...r,independent:success(r)}))};
+ const link=document.createElement("a");
+ link.download="InsightAgent-"+data.mode+"-"+area().version+".json";
+ link.href=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:"application/json"}));
+ link.click();setTimeout(()=>URL.revokeObjectURL(link.href),3000);
+};
+$("block").add(new Option("请选择主要卡点",""));
+for(const [v,label] of Object.entries(blocks)) $("block").add(new Option(label,v));
+render();tick();setInterval(tick,150);
+</script>
+</body>
+</html>

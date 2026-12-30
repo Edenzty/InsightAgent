@@ -4,12 +4,13 @@ from pathlib import Path
 import json
 import sys
 
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from insight_agent.store import Store
 from insight_agent.agent import Investigator, offline_model
 from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.messages import ToolMessage
+
+ROOT = Path(__file__).resolve().parents[1]
 
 
 def main():

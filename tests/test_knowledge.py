@@ -114,3 +114,19 @@ def test_source_lines_follow_original_crlf_and_chunk_offsets():
     ] == [(7, 8), (8, 8), (8, 8), (11, 11)]
     assert chunks[0]["location"]["section_path"] == ["手册", "配置", "写入"]
     assert chunks[-1]["location"]["section_path"] == ["手册", "其他"]
+
+
+def test_only_one_editor_can_append_to_the_same_base(store):
+    store.stage("manual", "编辑", "内容", expected_latest=0)
+
+    def save(content):
+        try:
+            return store.stage("manual", "编辑", content, expected_latest=1)["revision"]
+        except Problem as err:
+            return err.code
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        results = list(pool.map(save, ["A", "B", "C", "D"]))
+    assert results.count(2) == 1
+    assert results.count("latest_revision_changed") == 3
+    assert len(store.document("manual")["revisions"]) == 2

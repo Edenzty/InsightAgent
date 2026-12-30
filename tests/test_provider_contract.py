@@ -7,6 +7,7 @@ import httpx
 import pytest
 import langchain_openai
 from insight_agent.agent import Investigator, Settings
+from insight_agent.usage import prices
 from insight_agent.store import Store
 
 
@@ -134,13 +135,18 @@ def test_sdk_serializes_tools_and_reads_usage_without_external_network(
     client = connect(monkeypatch, handler)
     try:
         store, run = task(tmp_path)
-        result = Investigator(store, Settings(True, "deepseek-flash")).execute(
-            run["id"]
-        )
+        result = Investigator(
+            store, Settings(True, "deepseek-flash", prices("1.5", "5"))
+        ).execute(run["id"])
         assert result["status"] == "SUCCEEDED", result["error"]
         assert len(calls) == 4 and store.budget()["used"] == 4
         assert result["result"]["tokens"] == {"input_tokens": 40, "output_tokens": 12}
         assert len(result["trace"]) == 3
+        usage = store.usage(run["id"])
+        assert usage["registered"] == usage["usage_count"] == usage["priced_count"] == 4
+        assert float(usage["estimated_cny"]) == 0.00012
+        assert len(usage["calls"]) == 7
+        assert all(c["elapsed_ms"] >= 0 for c in usage["calls"])
     finally:
         client.close()
 
@@ -191,6 +197,8 @@ def test_transport_timeout_keeps_failed_state_and_attempt_budget(tmp_path, monke
         )
         assert result["status"] == "FAILED" and result["result"] is None
         assert len(calls) == store.budget()["used"] == 1
+        usage = store.usage(run["id"])
+        assert usage["estimated_cny"] is None and usage["calls"][0]["status"] == "error"
     finally:
         client.close()
 
